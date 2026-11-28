@@ -1,0 +1,6 @@
+{
+  "name": "کیف حساب",
+  "description": "برنامه کامل مدیریت دخل و خرج، بودجه‌بندی، نمودارها و گزارش مالی ماهانه",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

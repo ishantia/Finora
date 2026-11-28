@@ -1,0 +1,193 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User financial preferences and currency settings.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID matching the document path."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name."
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["TOMAN", "RIAL", "USD", "EUR"],
+          "description": "Preferred currency unit."
+        },
+        "monthlySavingsGoal": {
+          "type": "integer",
+          "description": "Optional monthly savings target amount."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "displayName", "currency", "monthlySavingsGoal", "createdAt", "updatedAt"]
+    },
+    "FinanceAccount": {
+      "title": "FinanceAccount",
+      "description": "A wallet, bank card, or savings account owned by the user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Account display name."
+        },
+        "accountType": {
+          "type": "string",
+          "enum": ["CASH", "BANK", "SAVINGS", "CREDIT"],
+          "description": "Type of financial account."
+        },
+        "initialBalance": {
+          "type": "integer",
+          "description": "Starting balance of the account."
+        },
+        "colorHex": {
+          "type": "string",
+          "description": "Hex color code for visual card styling."
+        },
+        "iconKey": {
+          "type": "string",
+          "description": "Symbolic icon identifier."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "name", "accountType", "initialBalance", "colorHex", "iconKey", "createdAt", "updatedAt"]
+    },
+    "FinanceTransaction": {
+      "title": "FinanceTransaction",
+      "description": "An income or expense record logged by the user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short description or merchant name."
+        },
+        "amount": {
+          "type": "integer",
+          "description": "Positive transaction amount."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["INCOME", "EXPENSE"],
+          "description": "Whether the transaction is income or expense."
+        },
+        "categoryId": {
+          "type": "string",
+          "description": "Category identifier."
+        },
+        "accountId": {
+          "type": "string",
+          "description": "Associated account document ID."
+        },
+        "yearMonth": {
+          "type": "string",
+          "description": "Jalali YYYY-MM bucket for monthly reporting."
+        },
+        "dateEpochMillis": {
+          "type": "integer",
+          "description": "Transaction date timestamp in epoch milliseconds."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional additional note."
+        },
+        "recurring": {
+          "type": "boolean",
+          "description": "Whether this transaction repeats monthly."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "title", "amount", "type", "categoryId", "accountId", "yearMonth", "dateEpochMillis", "recurring", "createdAt", "updatedAt"]
+    },
+    "CategoryBudget": {
+      "title": "CategoryBudget",
+      "description": "Monthly spending cap for a specific expense category.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase UID."
+        },
+        "categoryId": {
+          "type": "string",
+          "description": "Expense category identifier."
+        },
+        "yearMonth": {
+          "type": "string",
+          "description": "Jalali YYYY-MM month key."
+        },
+        "limitAmount": {
+          "type": "integer",
+          "description": "Monthly spending cap amount."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "categoryId", "yearMonth", "limitAmount", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profile and currency preferences."
+    },
+    "/users/{userId}/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/FinanceAccount" },
+      "description": "User-owned financial wallets and bank accounts."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/FinanceTransaction" },
+      "description": "User-owned income and expense transactions."
+    },
+    "/users/{userId}/budgets/{budgetId}": {
+      "schema": { "$ref": "#/entities/CategoryBudget" },
+      "description": "User-owned monthly category budgets."
+    }
+  }
+}
