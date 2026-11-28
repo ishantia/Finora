@@ -11,6 +11,7 @@
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
 [![Firebase](https://img.shields.io/badge/Firebase-Firestore%20%26%20Auth-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](https://firebase.google.com)
 [![Min SDK](https://img.shields.io/badge/Min%20SDK-24%20(Android%207.0)-0A8754?style=for-the-badge)](https://developer.android.com/about/versions/nougat)
+[![License: MIT](https://img.shields.io/badge/License-MIT-FFB82E?style=for-the-badge)](LICENSE)
 
 </div>
 
@@ -156,6 +157,23 @@ Configure the following **Repository Secrets** under `Settings → Secrets and v
 - **Zero-Trust Firestore Rules**: All user collections (`/users/{userId}/accounts`, `/transactions`, `/budgets`) enforce strict owner-only access (`request.auth.uid == userId`), field whitelisting, type/range validation, and server timestamp checks.
 - **No Hardcoded Credentials**: API configs, keystores, and bot tokens are never committed to source control and are injected strictly via CI secrets or local build configuration.
 - **Offline Privacy**: Guest Mode keeps 100% of financial data stored locally on the device without external network transmission.
+
+---
+
+## License & Open-Source Attributions
+
+This project is licensed under the **MIT License** — see the [`LICENSE`](LICENSE) file for full details.
+
+### Third-Party Libraries & Assets
+Finora builds on the following open-source libraries and assets, each governed by its respective license:
+
+| Component | License |
+| :--- | :--- |
+| [AndroidX / Jetpack Compose / Navigation / Credential Manager](https://developer.android.com/jetpack) | Apache License 2.0 |
+| [Kotlin & Kotlinx Coroutines](https://github.com/JetBrains/kotlin) | Apache License 2.0 |
+| [Firebase Android SDK](https://github.com/firebase/firebase-android-sdk) | Apache License 2.0 |
+| [Material Design Icons](https://github.com/google/material-design-icons) | Apache License 2.0 |
+| [Vazirmatn Font](https://github.com/rastikerdar/vazirmatn) | SIL Open Font License 1.1 (OFL-1.1) |
 
 ---
 
