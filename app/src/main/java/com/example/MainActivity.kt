@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -14,16 +13,13 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,16 +35,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.PieChart
-import androidx.compose.material.icons.outlined.ReceiptLong
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.PieChart
-import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.ReportProblem
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -79,7 +67,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -92,6 +79,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
 import com.example.auth.isFirebaseConfigured
 import com.example.auth.signOutUser
 import com.example.data.FinanceDataSource
@@ -103,6 +92,10 @@ import com.example.model.BudgetProgressItem
 import com.example.model.FinanceAccount
 import com.example.model.FinanceTransaction
 import com.example.model.TransactionType
+import com.example.navigation.FinoraNavHost
+import com.example.navigation.FinoraRoutes
+import com.example.navigation.MainTab
+import com.example.navigation.navigateToFinoraTab
 import com.example.ui.components.AccountEditorSheet
 import com.example.ui.components.BudgetEditorSheet
 import com.example.ui.components.CsvExportSheet
@@ -110,11 +103,6 @@ import com.example.ui.components.OverallBudgetEditorSheet
 import com.example.ui.components.TransactionEditorSheet
 import com.example.ui.components.TransferMoneySheet
 import com.example.ui.screens.AuthScreen
-import com.example.ui.screens.BudgetsAccountsScreen
-import com.example.ui.screens.DashboardScreen
-import com.example.ui.screens.ReportsScreen
-import com.example.ui.screens.TransactionsScreen
-import com.example.ui.screens.VisualPieReportScreen
 import com.example.ui.theme.FinoraTheme
 import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.ThemeMode
@@ -129,23 +117,6 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
-
-private enum class MainTab(
-    val labelRes: Int,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector,
-    val testTag: String
-) {
-    DASHBOARD(R.string.nav_dashboard, Icons.Rounded.Dashboard, Icons.Outlined.Dashboard, "nav_tab_dashboard"),
-    TRANSACTIONS(R.string.nav_transactions, Icons.Rounded.ReceiptLong, Icons.Outlined.ReceiptLong, "nav_tab_transactions"),
-    REPORTS(R.string.nav_reports, Icons.Rounded.PieChart, Icons.Outlined.PieChart, "nav_tab_reports"),
-    BUDGETS(R.string.nav_budgets, Icons.Rounded.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet, "nav_tab_budgets")
-}
-
-private sealed interface ActiveDestination {
-    data class Tab(val tab: MainTab) : ActiveDestination
-    data object VisualPieReport : ActiveDestination
-}
 
 private enum class RootSessionState { AUTH, GOOGLE_USER, GUEST }
 
@@ -305,8 +276,10 @@ private fun AuthenticatedFinanceApp(
     val filterState by viewModel.filterState.collectAsStateWithLifecycle()
     val isSubmitting by viewModel.isSubmitting.collectAsStateWithLifecycle()
 
-    var activeTab by rememberSaveable { mutableStateOf(MainTab.DASHBOARD) }
-    var showVisualPieReport by rememberSaveable { mutableStateOf(false) }
+    val navController = rememberNavController()
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route ?: FinoraRoutes.ROUTE_DASHBOARD
+    val isVisualPieReport = currentRoute == FinoraRoutes.ROUTE_VISUAL_PIE_REPORT
     val snackbarHostState = remember { SnackbarHostState() }
 
     // Notification permission state (Android 13+)
@@ -383,11 +356,6 @@ private fun AuthenticatedFinanceApp(
         }
     }
 
-    // Back press on secondary tabs returns cleanly to Dashboard
-    BackHandler(enabled = activeTab != MainTab.DASHBOARD) {
-        activeTab = MainTab.DASHBOARD
-    }
-
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useNavigationRail = maxWidth >= 600.dp
 
@@ -396,7 +364,7 @@ private fun AuthenticatedFinanceApp(
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
                 AnimatedVisibility(
-                    visible = !useNavigationRail && !showVisualPieReport,
+                    visible = !useNavigationRail && !isVisualPieReport,
                     enter = fadeIn(tween(220)) + expandVertically(tween(240, easing = FastOutSlowInEasing)),
                     exit = fadeOut(tween(180)) + shrinkVertically(tween(200, easing = FastOutSlowInEasing))
                 ) {
@@ -404,10 +372,10 @@ private fun AuthenticatedFinanceApp(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
                     ) {
                         MainTab.entries.forEach { tab ->
-                            val selected = activeTab == tab
+                            val selected = currentRoute == tab.route
                             NavigationBarItem(
                                 selected = selected,
-                                onClick = { activeTab = tab },
+                                onClick = { navController.navigateToFinoraTab(tab.route) },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
@@ -454,16 +422,20 @@ private fun AuthenticatedFinanceApp(
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                if (useNavigationRail && !showVisualPieReport) {
+                AnimatedVisibility(
+                    visible = useNavigationRail && !isVisualPieReport,
+                    enter = fadeIn(tween(220)) + expandHorizontally(tween(240, easing = FastOutSlowInEasing)),
+                    exit = fadeOut(tween(180)) + shrinkHorizontally(tween(200, easing = FastOutSlowInEasing))
+                ) {
                     NavigationRail(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
                     ) {
                         Spacer(modifier = Modifier.height(12.dp))
                         MainTab.entries.forEach { tab ->
-                            val selected = activeTab == tab
+                            val selected = currentRoute == tab.route
                             NavigationRailItem(
                                 selected = selected,
-                                onClick = { activeTab = tab },
+                                onClick = { navController.navigateToFinoraTab(tab.route) },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
@@ -537,184 +509,63 @@ private fun AuthenticatedFinanceApp(
                                 )
                             }
 
-                            val activeDestination: ActiveDestination = if (showVisualPieReport) {
-                                ActiveDestination.VisualPieReport
-                            } else {
-                                ActiveDestination.Tab(activeTab)
-                            }
-
-                            AnimatedContent(
-                                targetState = activeDestination,
-                                transitionSpec = {
-                                    when {
-                                        targetState is ActiveDestination.VisualPieReport -> {
-                                            (slideInVertically(
-                                                animationSpec = tween(300, easing = FastOutSlowInEasing),
-                                                initialOffsetY = { it / 10 }
-                                            ) + fadeIn(tween(260, easing = FastOutSlowInEasing)) +
-                                                scaleIn(initialScale = 0.96f, animationSpec = tween(280, easing = FastOutSlowInEasing)))
-                                                .togetherWith(
-                                                    fadeOut(tween(180, easing = FastOutSlowInEasing))
-                                                )
-                                        }
-                                        initialState is ActiveDestination.VisualPieReport -> {
-                                            (fadeIn(tween(240, easing = FastOutSlowInEasing)) +
-                                                scaleIn(initialScale = 0.98f, animationSpec = tween(240, easing = FastOutSlowInEasing)))
-                                                .togetherWith(
-                                                    slideOutVertically(
-                                                        animationSpec = tween(240, easing = FastOutSlowInEasing),
-                                                        targetOffsetY = { it / 10 }
-                                                    ) + fadeOut(tween(200, easing = FastOutSlowInEasing)) +
-                                                        scaleOut(targetScale = 0.96f, animationSpec = tween(220))
-                                                )
-                                        }
-                                        initialState is ActiveDestination.Tab && targetState is ActiveDestination.Tab -> {
-                                            val fromIdx = (initialState as ActiveDestination.Tab).tab.ordinal
-                                            val toIdx = (targetState as ActiveDestination.Tab).tab.ordinal
-                                            // RTL directional slide: advancing to next tab glides from left (-x)
-                                            val enterDir = if (toIdx >= fromIdx) -1 else 1
-                                            val exitDir = -enterDir
-                                            (slideInHorizontally(
-                                                animationSpec = tween(280, easing = FastOutSlowInEasing),
-                                                initialOffsetX = { fullWidth -> (fullWidth / 8) * enterDir }
-                                            ) + fadeIn(tween(240, easing = FastOutSlowInEasing)))
-                                                .togetherWith(
-                                                    slideOutHorizontally(
-                                                        animationSpec = tween(220, easing = FastOutSlowInEasing),
-                                                        targetOffsetX = { fullWidth -> (fullWidth / 10) * exitDir }
-                                                    ) + fadeOut(tween(180, easing = FastOutSlowInEasing))
-                                                )
-                                        }
-                                        else -> {
-                                            fadeIn(tween(240)).togetherWith(fadeOut(tween(180)))
-                                        }
+                            FinoraNavHost(
+                                navController = navController,
+                                state = state,
+                                filterState = filterState,
+                                userEmail = userEmail,
+                                isGuestMode = isGuestMode,
+                                themeMode = themeMode,
+                                hasNotificationPermission = hasNotificationPermission,
+                                onRequestNotificationPermission = requestNotificationPermission,
+                                onPreviousMonth = viewModel::goToPreviousMonth,
+                                onNextMonth = viewModel::goToNextMonth,
+                                onQuickAddTransaction = { type ->
+                                    editingTransaction = null
+                                    initialTxType = type
+                                    showTransactionSheet = true
+                                },
+                                onOpenTransfer = { showTransferSheet = true },
+                                onTransactionClick = { tx ->
+                                    editingTransaction = tx
+                                    initialTxType = tx.parsedType()
+                                    showTransactionSheet = true
+                                },
+                                onOpenOverallBudgetEditor = { showOverallBudgetSheet = true },
+                                onAccountClick = { acc ->
+                                    editingAccount = acc
+                                    showAccountSheet = true
+                                },
+                                onAddAccount = {
+                                    editingAccount = null
+                                    showAccountSheet = true
+                                },
+                                onAddBudget = {
+                                    editingBudget = null
+                                    showBudgetSheet = true
+                                },
+                                onEditBudget = { budgetItem ->
+                                    editingBudget = budgetItem
+                                    showBudgetSheet = true
+                                },
+                                onDeleteBudget = viewModel::deleteBudget,
+                                onSearchQueryChange = viewModel::updateSearchQuery,
+                                onTypeFilterChange = viewModel::updateTypeFilter,
+                                onCategoryFilterChange = viewModel::updateCategoryFilter,
+                                onClearFilters = viewModel::clearFilters,
+                                onExportCsvClick = { showCsvExportSheet = true },
+                                onShareReport = shareMonthlyReport,
+                                onCurrencySelected = viewModel::updateCurrency,
+                                onThemeModeSelected = onThemeModeChange,
+                                onSignOutClick = {
+                                    if (isGuestMode) {
+                                        onExitGuestMode()
+                                    } else {
+                                        signOutUser(credentialManager, scope)
                                     }
                                 },
-                                label = "main_screen_transition"
-                            ) { destination ->
-                                when (destination) {
-                                    is ActiveDestination.VisualPieReport -> VisualPieReportScreen(
-                                        state = state,
-                                        onBack = { showVisualPieReport = false },
-                                        onPreviousMonth = viewModel::goToPreviousMonth,
-                                        onNextMonth = viewModel::goToNextMonth,
-                                        onShareReport = shareMonthlyReport,
-                                        onTransactionClick = { tx ->
-                                            editingTransaction = tx
-                                            initialTxType = tx.parsedType()
-                                            showTransactionSheet = true
-                                        },
-                                        onAddExpenseClick = {
-                                            editingTransaction = null
-                                            initialTxType = TransactionType.EXPENSE
-                                            showTransactionSheet = true
-                                        }
-                                    )
-
-                                    is ActiveDestination.Tab -> when (destination.tab) {
-                                        MainTab.DASHBOARD -> DashboardScreen(
-                                            state = state,
-                                            onPreviousMonth = viewModel::goToPreviousMonth,
-                                            onNextMonth = viewModel::goToNextMonth,
-                                            onQuickAddTransaction = { type ->
-                                                editingTransaction = null
-                                                initialTxType = type
-                                                showTransactionSheet = true
-                                            },
-                                            onOpenTransfer = { showTransferSheet = true },
-                                            onTransactionClick = { tx ->
-                                                editingTransaction = tx
-                                                initialTxType = tx.parsedType()
-                                                showTransactionSheet = true
-                                            },
-                                            onViewAllTransactions = { activeTab = MainTab.TRANSACTIONS },
-                                            onOpenReports = { activeTab = MainTab.REPORTS },
-                                            onOpenVisualPieReport = { showVisualPieReport = true },
-                                            onOpenBudgets = { activeTab = MainTab.BUDGETS },
-                                            onOpenOverallBudgetEditor = { showOverallBudgetSheet = true },
-                                            onAccountClick = { acc ->
-                                                editingAccount = acc
-                                                showAccountSheet = true
-                                            }
-                                        )
-
-                                        MainTab.TRANSACTIONS -> TransactionsScreen(
-                                            state = state,
-                                            filterState = filterState,
-                                            onPreviousMonth = viewModel::goToPreviousMonth,
-                                            onNextMonth = viewModel::goToNextMonth,
-                                            onSearchQueryChange = viewModel::updateSearchQuery,
-                                            onTypeFilterChange = viewModel::updateTypeFilter,
-                                            onCategoryFilterChange = viewModel::updateCategoryFilter,
-                                            onClearFilters = viewModel::clearFilters,
-                                            onTransactionClick = { tx ->
-                                                editingTransaction = tx
-                                                initialTxType = tx.parsedType()
-                                                showTransactionSheet = true
-                                            },
-                                            onAddTransactionClick = {
-                                                editingTransaction = null
-                                                initialTxType = TransactionType.EXPENSE
-                                                showTransactionSheet = true
-                                            },
-                                            onExportCsvClick = { showCsvExportSheet = true }
-                                        )
-
-                                        MainTab.REPORTS -> ReportsScreen(
-                                            state = state,
-                                            onPreviousMonth = viewModel::goToPreviousMonth,
-                                            onNextMonth = viewModel::goToNextMonth,
-                                            onOpenVisualPieReport = { showVisualPieReport = true },
-                                            onExportCsvClick = { showCsvExportSheet = true },
-                                            onShareReport = shareMonthlyReport,
-                                            onAddTransactionClick = {
-                                                editingTransaction = null
-                                                initialTxType = TransactionType.EXPENSE
-                                                showTransactionSheet = true
-                                            }
-                                        )
-
-                                        MainTab.BUDGETS -> BudgetsAccountsScreen(
-                                            state = state,
-                                            userEmail = userEmail,
-                                            isGuestMode = isGuestMode,
-                                            themeMode = themeMode,
-                                            hasNotificationPermission = hasNotificationPermission,
-                                            onRequestNotificationPermission = requestNotificationPermission,
-                                            onPreviousMonth = viewModel::goToPreviousMonth,
-                                            onNextMonth = viewModel::goToNextMonth,
-                                            onOpenOverallBudgetEditor = { showOverallBudgetSheet = true },
-                                            onAddBudget = {
-                                                editingBudget = null
-                                                showBudgetSheet = true
-                                            },
-                                            onEditBudget = { budgetItem ->
-                                                editingBudget = budgetItem
-                                                showBudgetSheet = true
-                                            },
-                                            onDeleteBudget = { id -> viewModel.deleteBudget(id) },
-                                            onAddAccount = {
-                                                editingAccount = null
-                                                showAccountSheet = true
-                                            },
-                                            onEditAccount = { acc ->
-                                                editingAccount = acc
-                                                showAccountSheet = true
-                                            },
-                                            onCurrencySelected = viewModel::updateCurrency,
-                                            onThemeModeSelected = onThemeModeChange,
-                                            onExportCsvClick = { showCsvExportSheet = true },
-                                            onSignOutClick = {
-                                                if (isGuestMode) {
-                                                    onExitGuestMode()
-                                                } else {
-                                                    signOutUser(credentialManager, scope)
-                                                }
-                                            }
-                                        )
-                                    }
-                                }
-                            }
+                                modifier = Modifier.fillMaxSize()
+                            )
 
                             // Modal Bottom Sheets
                             if (showTransactionSheet) {
@@ -886,8 +737,7 @@ private fun AuthenticatedFinanceApp(
                                         Button(
                                             onClick = {
                                                 activePopupAlert = null
-                                                showVisualPieReport = false
-                                                activeTab = MainTab.BUDGETS
+                                                navController.navigateToFinoraTab(FinoraRoutes.ROUTE_BUDGETS)
                                             },
                                             modifier = Modifier.testTag("budget_alert_view_button")
                                         ) {
