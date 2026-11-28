@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.FinanceDataSource
 import com.example.model.AccountType
 import com.example.model.AccountWithBalance
+import com.example.model.BudgetAlertItem
+import com.example.model.BudgetAlertSeverity
 import com.example.model.BudgetProgressItem
 import com.example.model.CategoryBreakdownItem
 import com.example.model.CategoryBudget
@@ -16,8 +18,11 @@ import com.example.model.FinanceAccount
 import com.example.model.FinanceTransaction
 import com.example.model.MonthlyReportSummary
 import com.example.model.MonthlyTrendPoint
+import com.example.model.OVERALL_BUDGET_CATEGORY_ID
+import com.example.model.OverallBudgetStatus
 import com.example.model.TransactionType
 import com.example.model.UserProfile
+import com.example.util.BudgetAlertPreferences
 import com.example.util.PersianCalendarUtils
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -32,6 +37,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 sealed interface FinanceUiState {
@@ -51,6 +57,9 @@ sealed interface FinanceUiState {
         val incomeBreakdown: List<CategoryBreakdownItem>,
         val sixMonthTrends: List<MonthlyTrendPoint>,
         val dailySpendingPoints: List<DailySpendPoint>,
+        val overallBudgetStatus: OverallBudgetStatus,
+        val budgetWarningThresholdPercent: Int,
+        val activeBudgetAlerts: List<BudgetAlertItem>,
         val budgetProgressList: List<BudgetProgressItem>,
         val totalBudgetLimit: Long,
         val totalBudgetSpent: Long
@@ -75,6 +84,7 @@ private data class FirestoreBundle(
 
 class FinanceViewModel(
     private val repository: FinanceDataSource,
+    private val alertPreferences: BudgetAlertPreferences,
     private val currentUserId: String,
     private val userDisplayName: String
 ) : ViewModel() {
@@ -85,11 +95,17 @@ class FinanceViewModel(
     private val _filterState = MutableStateFlow(FilterState())
     val filterState: StateFlow<FilterState> = _filterState.asStateFlow()
 
+    private val _warningThresholdPercent = MutableStateFlow(alertPreferences.getWarningThresholdPercent())
+    val warningThresholdPercent: StateFlow<Int> = _warningThresholdPercent.asStateFlow()
+
     private val _isSubmitting = MutableStateFlow(false)
     val isSubmitting: StateFlow<Boolean> = _isSubmitting.asStateFlow()
 
     private val _feedbackMessages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val feedbackMessages: SharedFlow<String> = _feedbackMessages.asSharedFlow()
+
+    private val _budgetAlertEvents = MutableSharedFlow<BudgetAlertItem>(extraBufferCapacity = 4)
+    val budgetAlertEvents: SharedFlow<BudgetAlertItem> = _budgetAlertEvents.asSharedFlow()
 
     init {
         viewModelScope.launch {
@@ -109,9 +125,10 @@ class FinanceViewModel(
     val uiState: StateFlow<FinanceUiState> = combine(
         firestoreBundleFlow,
         _selectedYearMonth,
-        _filterState
-    ) { bundle, yearMonth, filters ->
-        buildReadyState(bundle, yearMonth, filters) as FinanceUiState
+        _filterState,
+        _warningThresholdPercent
+    ) { bundle, yearMonth, filters, thresholdPct ->
+        buildReadyState(bundle, yearMonth, filters, thresholdPct) as FinanceUiState
     }
         .catch { error ->
             val firestoreError = generateSequence(error) { it.cause }
@@ -132,10 +149,18 @@ class FinanceViewModel(
             initialValue = FinanceUiState.Loading
         )
 
+    private fun computeSeverity(percentUsed: Int, thresholdPercent: Int): BudgetAlertSeverity =
+        when {
+            percentUsed >= 100 -> BudgetAlertSeverity.EXCEEDED
+            percentUsed >= thresholdPercent -> BudgetAlertSeverity.WARNING
+            else -> BudgetAlertSeverity.SAFE
+        }
+
     private fun buildReadyState(
         bundle: FirestoreBundle,
         yearMonth: String,
-        filters: FilterState
+        filters: FilterState,
+        warningThresholdPercent: Int
     ): FinanceUiState.Ready {
         val profile = bundle.profile ?: UserProfile(
             userId = currentUserId,
@@ -146,7 +171,6 @@ class FinanceViewModel(
         val allTransactions = bundle.transactions
         val monthTransactions = allTransactions.filter { it.yearMonth == yearMonth }
 
-        // Compute per-account balances across all time + month flows
         val accountsWithBalance = bundle.accounts.map { account ->
             val accountAllTx = allTransactions.filter { it.accountId == account.id }
             val allIncome = accountAllTx.filter { it.parsedType() == TransactionType.INCOME }.sumOf { it.amount }
@@ -161,7 +185,6 @@ class FinanceViewModel(
         }
         val totalNetBalance = accountsWithBalance.sumOf { it.currentBalance }
 
-        // Filtered transactions for Transactions tab
         val query = filters.searchQuery.trim()
         val filteredTransactions = monthTransactions.filter { tx ->
             val matchesType = when (filters.typeFilter) {
@@ -178,7 +201,6 @@ class FinanceViewModel(
             matchesType && matchesCategory && matchesAccount && matchesQuery
         }
 
-        // Breakdowns
         val expenseTx = monthTransactions.filter { it.parsedType() == TransactionType.EXPENSE }
         val incomeTx = monthTransactions.filter { it.parsedType() == TransactionType.INCOME }
         val totalExpense = expenseTx.sumOf { it.amount }
@@ -193,7 +215,6 @@ class FinanceViewModel(
         val expenseBreakdown = computeBreakdown(expenseTx, totalExpense)
         val incomeBreakdown = computeBreakdown(incomeTx, totalIncome)
 
-        // Month-over-Month comparison
         val prevYearMonth = PersianCalendarUtils.shiftYearMonth(yearMonth, -1)
         val prevMonthTx = allTransactions.filter { it.yearMonth == prevYearMonth }
         val prevExpense = prevMonthTx.filter { it.parsedType() == TransactionType.EXPENSE }.sumOf { it.amount }
@@ -210,7 +231,6 @@ class FinanceViewModel(
             null
         }
 
-        // Daily average spend & daily points
         val ymParts = yearMonth.split("-")
         val jYear = ymParts.getOrNull(0)?.toIntOrNull() ?: PersianCalendarUtils.currentJalaliDate().year
         val jMonth = ymParts.getOrNull(1)?.toIntOrNull() ?: PersianCalendarUtils.currentJalaliDate().month
@@ -220,6 +240,11 @@ class FinanceViewModel(
             today.day.coerceAtLeast(1)
         } else {
             totalDaysInMonth
+        }
+        val remainingDays = if (today.year == jYear && today.month == jMonth) {
+            (totalDaysInMonth - today.day + 1).coerceAtLeast(1)
+        } else {
+            1
         }
         val dailyAverageExpense = if (elapsedDays > 0) totalExpense / elapsedDays else 0L
 
@@ -241,7 +266,6 @@ class FinanceViewModel(
             )
         }
 
-        // 6-Month trends
         val lastSixKeys = PersianCalendarUtils.lastNMonths(yearMonth, 6)
         val sixMonthTrends = lastSixKeys.map { ymKey ->
             val mTx = allTransactions.filter { it.yearMonth == ymKey }
@@ -253,22 +277,88 @@ class FinanceViewModel(
             )
         }
 
-        // Budgets for selected month
+        // Budgets for selected month: split Overall Cap vs Per-Category Caps
         val monthBudgets = bundle.budgets.filter { it.yearMonth == yearMonth }
-        val budgetProgressList = monthBudgets.map { budget ->
+        val overallBudget = monthBudgets.firstOrNull { it.categoryId == OVERALL_BUDGET_CATEGORY_ID }
+        val categoryBudgets = monthBudgets.filter { it.categoryId != OVERALL_BUDGET_CATEGORY_ID }
+
+        val overallRatio = if (overallBudget != null && overallBudget.limitAmount > 0L) {
+            totalExpense.toFloat() / overallBudget.limitAmount.toFloat()
+        } else {
+            0f
+        }
+        val overallPct = (overallRatio * 100f).roundToInt()
+        val overallRemaining = (overallBudget?.limitAmount ?: 0L) - totalExpense
+        val overallSeverity = if (overallBudget != null) {
+            computeSeverity(overallPct, warningThresholdPercent)
+        } else {
+            BudgetAlertSeverity.SAFE
+        }
+        val dailySafeAllowance = if (overallBudget != null && overallRemaining > 0L) {
+            overallRemaining / remainingDays
+        } else {
+            0L
+        }
+
+        val overallBudgetStatus = OverallBudgetStatus(
+            budget = overallBudget,
+            spentAmount = totalExpense,
+            remainingAmount = overallRemaining,
+            progressRatio = overallRatio,
+            percentUsed = overallPct,
+            severity = overallSeverity,
+            dailySafeAllowance = dailySafeAllowance,
+            remainingDays = remainingDays
+        )
+
+        val budgetProgressList = categoryBudgets.map { budget ->
             val spent = expenseTx.filter { it.categoryId == budget.categoryId }.sumOf { it.amount }
             val ratio = if (budget.limitAmount > 0L) spent.toFloat() / budget.limitAmount.toFloat() else 0f
+            val pct = (ratio * 100f).roundToInt()
             BudgetProgressItem(
                 budget = budget,
                 category = CategoryCatalog.byId(budget.categoryId),
                 spentAmount = spent,
                 remainingAmount = budget.limitAmount - spent,
-                progressRatio = ratio
+                progressRatio = ratio,
+                severity = computeSeverity(pct, warningThresholdPercent)
             )
         }.sortedByDescending { it.progressRatio }
 
-        val totalBudgetLimit = budgetProgressList.sumOf { it.budget.limitAmount }
-        val totalBudgetSpent = budgetProgressList.sumOf { it.spentAmount }
+        // Build active budget alerts (Overall Cap first, then approaching/exceeded category budgets)
+        val alerts = mutableListOf<BudgetAlertItem>()
+        if (overallBudget != null && overallSeverity != BudgetAlertSeverity.SAFE) {
+            alerts.add(
+                buildOverallAlertItem(
+                    yearMonth = yearMonth,
+                    limitAmount = overallBudget.limitAmount,
+                    spentAmount = totalExpense,
+                    percentUsed = overallPct,
+                    severity = overallSeverity,
+                    currency = currency
+                )
+            )
+        }
+        budgetProgressList
+            .filter { it.severity != BudgetAlertSeverity.SAFE }
+            .forEach { item ->
+                val pct = (item.progressRatio * 100f).roundToInt()
+                alerts.add(
+                    buildCategoryAlertItem(
+                        yearMonth = yearMonth,
+                        categoryName = item.category.nameFa,
+                        categoryId = item.category.id,
+                        limitAmount = item.budget.limitAmount,
+                        spentAmount = item.spentAmount,
+                        percentUsed = pct,
+                        severity = item.severity,
+                        currency = currency
+                    )
+                )
+            }
+
+        val totalBudgetLimit = overallBudget?.limitAmount ?: budgetProgressList.sumOf { it.budget.limitAmount }
+        val totalBudgetSpent = if (overallBudget != null) totalExpense else budgetProgressList.sumOf { it.spentAmount }
 
         val report = MonthlyReportSummary(
             yearMonth = yearMonth,
@@ -298,9 +388,72 @@ class FinanceViewModel(
             incomeBreakdown = incomeBreakdown,
             sixMonthTrends = sixMonthTrends,
             dailySpendingPoints = dailySpendingPoints,
+            overallBudgetStatus = overallBudgetStatus,
+            budgetWarningThresholdPercent = warningThresholdPercent,
+            activeBudgetAlerts = alerts,
             budgetProgressList = budgetProgressList,
             totalBudgetLimit = totalBudgetLimit,
             totalBudgetSpent = totalBudgetSpent
+        )
+    }
+
+    private fun buildOverallAlertItem(
+        yearMonth: String,
+        limitAmount: Long,
+        spentAmount: Long,
+        percentUsed: Int,
+        severity: BudgetAlertSeverity,
+        currency: CurrencyUnit
+    ): BudgetAlertItem {
+        val pctFa = PersianCalendarUtils.toPersianDigits(percentUsed.toString())
+        val diff = limitAmount - spentAmount
+        val title = if (severity == BudgetAlertSeverity.EXCEEDED) {
+            "عبور از سقف بودجه ماهانه!"
+        } else {
+            "نزدیک شدن به سقف بودجه ماهانه ($pctFa٪)"
+        }
+        val message = if (severity == BudgetAlertSeverity.EXCEEDED) {
+            "هزینه‌های این ماه ${PersianCalendarUtils.formatAmount(abs(diff), currency.symbolFa)} از سقف کل بودجه (${PersianCalendarUtils.formatAmount(limitAmount, currency.symbolFa)}) فراتر رفته است."
+        } else {
+            "$pctFa٪ از سقف کل بودجه ماهانه مصرف شده و فقط ${PersianCalendarUtils.formatAmount(diff.coerceAtLeast(0L), currency.symbolFa)} باقی مانده است."
+        }
+        return BudgetAlertItem(
+            id = "overall_$yearMonth",
+            title = title,
+            message = message,
+            severity = severity,
+            percentUsed = percentUsed
+        )
+    }
+
+    private fun buildCategoryAlertItem(
+        yearMonth: String,
+        categoryName: String,
+        categoryId: String,
+        limitAmount: Long,
+        spentAmount: Long,
+        percentUsed: Int,
+        severity: BudgetAlertSeverity,
+        currency: CurrencyUnit
+    ): BudgetAlertItem {
+        val pctFa = PersianCalendarUtils.toPersianDigits(percentUsed.toString())
+        val diff = limitAmount - spentAmount
+        val title = if (severity == BudgetAlertSeverity.EXCEEDED) {
+            "عبور از بودجه $categoryName"
+        } else {
+            "نزدیک به سقف بودجه $categoryName ($pctFa٪)"
+        }
+        val message = if (severity == BudgetAlertSeverity.EXCEEDED) {
+            "هزینه دسته‌بندی «$categoryName» ${PersianCalendarUtils.formatAmount(abs(diff), currency.symbolFa)} بیش از بودجه تعیین‌شده است."
+        } else {
+            "$pctFa٪ از بودجه «$categoryName» مصرف شده و ${PersianCalendarUtils.formatAmount(diff.coerceAtLeast(0L), currency.symbolFa)} باقی مانده است."
+        }
+        return BudgetAlertItem(
+            id = "cat_${yearMonth}_$categoryId",
+            title = title,
+            message = message,
+            severity = severity,
+            percentUsed = percentUsed
         )
     }
 
@@ -354,6 +507,12 @@ class FinanceViewModel(
         _filterState.value = FilterState()
     }
 
+    fun updateBudgetWarningThreshold(percent: Int) {
+        val safePct = percent.coerceIn(50, 95)
+        alertPreferences.setWarningThresholdPercent(safePct)
+        _warningThresholdPercent.value = safePct
+    }
+
     fun saveTransaction(
         existingId: String?,
         title: String,
@@ -367,6 +526,9 @@ class FinanceViewModel(
         onComplete: () -> Unit
     ) {
         val jalaliYearMonth = PersianCalendarUtils.epochMillisToJalali(dateEpochMillis).toYearMonthKey()
+        val preSaveState = uiState.value as? FinanceUiState.Ready
+        val existingTx = preSaveState?.monthTransactions?.firstOrNull { it.id == existingId }
+
         viewModelScope.launch {
             _isSubmitting.value = true
             val result = if (existingId.isNullOrBlank()) {
@@ -400,10 +562,78 @@ class FinanceViewModel(
             _isSubmitting.value = false
             result.onSuccess {
                 _selectedYearMonth.value = jalaliYearMonth
-                _feedbackMessages.tryEmit(if (existingId.isNullOrBlank()) "تراکنش با موفقیت ثبت شد" else "تراکنش بروزرسانی شد")
+                _feedbackMessages.tryEmit(
+                    if (existingId.isNullOrBlank()) "تراکنش با موفقیت ثبت شد" else "تراکنش بروزرسانی شد"
+                )
+                if (type == TransactionType.EXPENSE && preSaveState != null && preSaveState.selectedYearMonth == jalaliYearMonth) {
+                    evaluatePostExpenseAlerts(
+                        preSaveState = preSaveState,
+                        previousExpenseAmount = if (existingTx?.parsedType() == TransactionType.EXPENSE) existingTx.amount else 0L,
+                        previousCategoryId = existingTx?.categoryId,
+                        newAmount = amount,
+                        newCategoryId = categoryId,
+                        yearMonth = jalaliYearMonth
+                    )
+                }
                 onComplete()
             }.onFailure { err ->
                 _feedbackMessages.tryEmit(err.localizedMessage ?: "خطا در ذخیره تراکنش")
+            }
+        }
+    }
+
+    private fun evaluatePostExpenseAlerts(
+        preSaveState: FinanceUiState.Ready,
+        previousExpenseAmount: Long,
+        previousCategoryId: String?,
+        newAmount: Long,
+        newCategoryId: String,
+        yearMonth: String
+    ) {
+        val threshold = preSaveState.budgetWarningThresholdPercent
+        val currency = preSaveState.currency
+
+        // 1. Check Overall Monthly Budget Cap
+        val overallBudget = preSaveState.overallBudgetStatus.budget
+        if (overallBudget != null && overallBudget.limitAmount > 0L) {
+            val projectedTotal = (preSaveState.overallBudgetStatus.spentAmount - previousExpenseAmount + newAmount).coerceAtLeast(0L)
+            val projectedPct = ((projectedTotal.toFloat() / overallBudget.limitAmount.toFloat()) * 100f).roundToInt()
+            val projectedSeverity = computeSeverity(projectedPct, threshold)
+            if (projectedSeverity != BudgetAlertSeverity.SAFE) {
+                _budgetAlertEvents.tryEmit(
+                    buildOverallAlertItem(
+                        yearMonth = yearMonth,
+                        limitAmount = overallBudget.limitAmount,
+                        spentAmount = projectedTotal,
+                        percentUsed = projectedPct,
+                        severity = projectedSeverity,
+                        currency = currency
+                    )
+                )
+                return
+            }
+        }
+
+        // 2. Check Category Budget Cap
+        val catBudgetItem = preSaveState.budgetProgressList.firstOrNull { it.budget.categoryId == newCategoryId }
+        if (catBudgetItem != null && catBudgetItem.budget.limitAmount > 0L) {
+            val prevCatAmount = if (previousCategoryId == newCategoryId) previousExpenseAmount else 0L
+            val projectedCatSpent = (catBudgetItem.spentAmount - prevCatAmount + newAmount).coerceAtLeast(0L)
+            val projectedPct = ((projectedCatSpent.toFloat() / catBudgetItem.budget.limitAmount.toFloat()) * 100f).roundToInt()
+            val projectedSeverity = computeSeverity(projectedPct, threshold)
+            if (projectedSeverity != BudgetAlertSeverity.SAFE) {
+                _budgetAlertEvents.tryEmit(
+                    buildCategoryAlertItem(
+                        yearMonth = yearMonth,
+                        categoryName = catBudgetItem.category.nameFa,
+                        categoryId = newCategoryId,
+                        limitAmount = catBudgetItem.budget.limitAmount,
+                        spentAmount = projectedCatSpent,
+                        percentUsed = projectedPct,
+                        severity = projectedSeverity,
+                        currency = currency
+                    )
+                )
             }
         }
     }
@@ -494,6 +724,49 @@ class FinanceViewModel(
         }
     }
 
+    fun saveOverallMonthlyBudget(
+        limitAmount: Long,
+        warningThresholdPercent: Int,
+        onComplete: () -> Unit
+    ) {
+        updateBudgetWarningThreshold(warningThresholdPercent)
+        val ym = _selectedYearMonth.value
+        val currentState = uiState.value as? FinanceUiState.Ready
+        viewModelScope.launch {
+            _isSubmitting.value = true
+            val result = repository.upsertBudget(
+                userId = currentUserId,
+                categoryId = OVERALL_BUDGET_CATEGORY_ID,
+                yearMonth = ym,
+                limitAmount = limitAmount
+            )
+            _isSubmitting.value = false
+            result.onSuccess {
+                _feedbackMessages.tryEmit("سقف بودجه ماهانه با موفقیت ذخیره شد")
+                if (currentState != null && limitAmount > 0L) {
+                    val spent = currentState.monthlyReport.totalExpense
+                    val pct = ((spent.toFloat() / limitAmount.toFloat()) * 100f).roundToInt()
+                    val sev = computeSeverity(pct, warningThresholdPercent)
+                    if (sev != BudgetAlertSeverity.SAFE) {
+                        _budgetAlertEvents.tryEmit(
+                            buildOverallAlertItem(
+                                yearMonth = ym,
+                                limitAmount = limitAmount,
+                                spentAmount = spent,
+                                percentUsed = pct,
+                                severity = sev,
+                                currency = currentState.currency
+                            )
+                        )
+                    }
+                }
+                onComplete()
+            }.onFailure { err ->
+                _feedbackMessages.tryEmit(err.localizedMessage ?: "خطا در ذخیره سقف بودجه ماهانه")
+            }
+        }
+    }
+
     fun saveBudget(categoryId: String, limitAmount: Long, onComplete: () -> Unit) {
         val ym = _selectedYearMonth.value
         viewModelScope.launch {
@@ -501,7 +774,7 @@ class FinanceViewModel(
             val result = repository.upsertBudget(currentUserId, categoryId, ym, limitAmount)
             _isSubmitting.value = false
             result.onSuccess {
-                _feedbackMessages.tryEmit("بودجه ماهانه ذخیره شد")
+                _feedbackMessages.tryEmit("بودجه دسته‌بندی ذخیره شد")
                 onComplete()
             }.onFailure { err ->
                 _feedbackMessages.tryEmit(err.localizedMessage ?: "خطا در ذخیره بودجه")
@@ -509,11 +782,12 @@ class FinanceViewModel(
         }
     }
 
-    fun deleteBudget(budgetId: String) {
+    fun deleteBudget(budgetId: String, onComplete: () -> Unit = {}) {
         viewModelScope.launch {
             val result = repository.deleteBudget(currentUserId, budgetId)
             result.onSuccess {
                 _feedbackMessages.tryEmit("بودجه حذف شد")
+                onComplete()
             }.onFailure { err ->
                 _feedbackMessages.tryEmit(err.localizedMessage ?: "خطا در حذف بودجه")
             }
@@ -548,6 +822,10 @@ class FinanceViewModel(
         sb.appendLine("💸 کل هزینه: ${PersianCalendarUtils.formatAmount(report.totalExpense, cur)}")
         sb.appendLine("⚖️ تراز ماهانه: ${PersianCalendarUtils.formatAmount(report.netBalance, cur, includeSign = true)}")
         sb.appendLine("📈 نرخ پس‌انداز: ${PersianCalendarUtils.toPersianDigits(report.savingsRatePercent.toString())}٪")
+        state.overallBudgetStatus.budget?.let { overall ->
+            val pctFa = PersianCalendarUtils.toPersianDigits(state.overallBudgetStatus.percentUsed.toString())
+            sb.appendLine("🎯 سقف بودجه ماهانه: ${PersianCalendarUtils.formatAmount(overall.limitAmount, cur)} ($pctFa٪ مصرف‌شده)")
+        }
         sb.appendLine("📅 میانگین هزینه روزانه: ${PersianCalendarUtils.formatAmount(report.dailyAverageExpense, cur)}")
         sb.appendLine("🧾 تعداد تراکنش‌ها: ${PersianCalendarUtils.toPersianDigits(report.transactionCount.toString())}")
         if (state.expenseBreakdown.isNotEmpty()) {

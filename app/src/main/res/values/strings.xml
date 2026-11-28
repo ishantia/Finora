@@ -43,8 +43,15 @@
     <string name="top_expense_category">پرهزینه‌ترین دسته‌بندی</string>
     <string name="largest_expense">بزرگ‌ترین هزینه ثبت‌شده</string>
     <string name="mom_comparison">تغییر هزینه نسبت به ماه قبل</string>
-    <string name="budgets_section">بودجه‌بندی ماهانه</string>
-    <string name="add_budget">افزودن بودجه</string>
+    <string name="budgets_section">بودجه‌بندی دسته‌بندی‌ها</string>
+    <string name="overall_budget_title">سقف کل بودجه ماهانه</string>
+    <string name="set_overall_budget">تعیین سقف بودجه ماهانه</string>
+    <string name="edit_overall_budget">ویرایش سقف بودجه</string>
+    <string name="budget_alert_threshold_label">آستانه ارسال هشدار</string>
+    <string name="budget_alert_banner_warning">هشدار نزدیک شدن به سقف بودجه</string>
+    <string name="budget_alert_banner_exceeded">هشدار عبور از سقف بودجه</string>
+    <string name="enable_budget_notifications">فعال‌سازی اعلان هشدار بودجه</string>
+    <string name="add_budget">افزودن بودجه دسته</string>
     <string name="add_account">افزودن حساب</string>
     <string name="settings_section">تنظیمات و حساب کاربری</string>
     <string name="currency_label">واحد پول</string>

@@ -207,12 +207,36 @@ data class DailySpendPoint(
     val income: Long
 )
 
+const val OVERALL_BUDGET_CATEGORY_ID = "__OVERALL__"
+
+enum class BudgetAlertSeverity { SAFE, WARNING, EXCEEDED }
+
+data class BudgetAlertItem(
+    val id: String,
+    val title: String,
+    val message: String,
+    val severity: BudgetAlertSeverity,
+    val percentUsed: Int
+)
+
+data class OverallBudgetStatus(
+    val budget: CategoryBudget?,
+    val spentAmount: Long,
+    val remainingAmount: Long,
+    val progressRatio: Float,
+    val percentUsed: Int,
+    val severity: BudgetAlertSeverity,
+    val dailySafeAllowance: Long,
+    val remainingDays: Int
+)
+
 data class BudgetProgressItem(
     val budget: CategoryBudget,
     val category: FinanceCategory,
     val spentAmount: Long,
     val remainingAmount: Long,
-    val progressRatio: Float
+    val progressRatio: Float,
+    val severity: BudgetAlertSeverity = BudgetAlertSeverity.SAFE
 )
 
 data class MonthlyReportSummary(

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -47,10 +48,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.AccountWithBalance
+import com.example.model.BudgetAlertSeverity
 import com.example.model.BudgetProgressItem
 import com.example.model.CurrencyUnit
 import com.example.model.FinanceAccount
+import com.example.ui.components.BudgetAlertBannerCard
 import com.example.ui.components.JalaliMonthSelector
+import com.example.ui.components.OverallBudgetGoalCard
 import com.example.ui.components.parseHexColor
 import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.ThemeMode
@@ -65,8 +69,11 @@ fun BudgetsAccountsScreen(
     userEmail: String?,
     isGuestMode: Boolean,
     themeMode: ThemeMode,
+    hasNotificationPermission: Boolean,
+    onRequestNotificationPermission: () -> Unit,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
+    onOpenOverallBudgetEditor: () -> Unit,
     onAddBudget: () -> Unit,
     onEditBudget: (BudgetProgressItem) -> Unit,
     onDeleteBudget: (String) -> Unit,
@@ -102,6 +109,70 @@ fun BudgetsAccountsScreen(
                     onPreviousMonth = onPreviousMonth,
                     onNextMonth = onNextMonth
                 )
+            }
+
+            if (state.activeBudgetAlerts.isNotEmpty()) {
+                item {
+                    BudgetAlertBannerCard(
+                        alerts = state.activeBudgetAlerts,
+                        onClick = onOpenOverallBudgetEditor
+                    )
+                }
+            }
+
+            item {
+                OverallBudgetGoalCard(
+                    status = state.overallBudgetStatus,
+                    warningThresholdPercent = state.budgetWarningThresholdPercent,
+                    currency = state.currency,
+                    yearMonth = state.selectedYearMonth,
+                    onEditClick = onOpenOverallBudgetEditor
+                )
+            }
+
+            if (!hasNotificationPermission) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = stringResource(R.string.enable_budget_notifications),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            FilledTonalButton(
+                                onClick = onRequestNotificationPermission,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.testTag("enable_notifications_button")
+                            ) {
+                                Text("فعال‌سازی")
+                            }
+                        }
+                    }
+                }
             }
 
             // Monthly Category Budgets Section
@@ -340,17 +411,24 @@ private fun BudgetProgressCard(
     onDelete: () -> Unit
 ) {
     val financeColors = LocalFinanceColors.current
-    val statusColor = when {
-        item.progressRatio >= 1f -> financeColors.expense
-        item.progressRatio >= 0.75f -> financeColors.warning
-        else -> financeColors.income
+    val statusColor = when (item.severity) {
+        BudgetAlertSeverity.EXCEEDED -> financeColors.expense
+        BudgetAlertSeverity.WARNING -> financeColors.warning
+        BudgetAlertSeverity.SAFE -> financeColors.income
     }
     val pctText = PersianCalendarUtils.toPersianDigits((item.progressRatio * 100f).roundToInt().toString())
 
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(
+            width = if (item.severity == BudgetAlertSeverity.SAFE) 1.dp else 1.3.dp,
+            color = if (item.severity == BudgetAlertSeverity.SAFE) {
+                MaterialTheme.colorScheme.outlineVariant
+            } else {
+                statusColor.copy(alpha = 0.55f)
+            }
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
@@ -377,11 +455,30 @@ private fun BudgetProgressCard(
                 }
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = item.category.nameFa,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = item.category.nameFa,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (item.severity != BudgetAlertSeverity.SAFE) {
+                            Surface(
+                                shape = CircleShape,
+                                color = statusColor.copy(alpha = 0.15f)
+                            ) {
+                                Text(
+                                    text = if (item.severity == BudgetAlertSeverity.EXCEEDED) "بیش از سقف" else "نزدیک سقف",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = statusColor,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
                     Text(
                         text = if (item.remainingAmount >= 0L) {
                             "باقی‌مانده: ${PersianCalendarUtils.formatAmount(item.remainingAmount, currency.symbolFa)}"

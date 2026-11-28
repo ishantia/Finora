@@ -50,8 +50,10 @@ import com.example.model.AccountWithBalance
 import com.example.model.FinanceAccount
 import com.example.model.FinanceTransaction
 import com.example.model.TransactionType
+import com.example.ui.components.BudgetAlertBannerCard
 import com.example.ui.components.EmptyLedgerCard
 import com.example.ui.components.JalaliMonthSelector
+import com.example.ui.components.OverallBudgetGoalCard
 import com.example.ui.components.TransactionItemRow
 import com.example.ui.components.parseHexColor
 import com.example.ui.theme.HeroEmeraldEnd
@@ -61,7 +63,6 @@ import com.example.ui.theme.HeroGoldAccent
 import com.example.ui.theme.LocalFinanceColors
 import com.example.util.PersianCalendarUtils
 import com.example.viewmodel.FinanceUiState
-import kotlin.math.roundToInt
 
 @Composable
 fun DashboardScreen(
@@ -74,6 +75,7 @@ fun DashboardScreen(
     onViewAllTransactions: () -> Unit,
     onOpenReports: () -> Unit,
     onOpenBudgets: () -> Unit,
+    onOpenOverallBudgetEditor: () -> Unit,
     onAccountClick: (FinanceAccount) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -148,6 +150,16 @@ fun DashboardScreen(
                 )
             }
 
+            // Active Budget Alert Banner (approaching or exceeded cap)
+            if (state.activeBudgetAlerts.isNotEmpty()) {
+                item {
+                    BudgetAlertBannerCard(
+                        alerts = state.activeBudgetAlerts,
+                        onClick = onOpenBudgets
+                    )
+                }
+            }
+
             // Quick Action Row
             item {
                 Row(
@@ -205,70 +217,15 @@ fun DashboardScreen(
                 }
             }
 
-            // Monthly Budget Overview Card
-            if (state.totalBudgetLimit > 0L) {
-                item {
-                    val ratio = (state.totalBudgetSpent.toFloat() / state.totalBudgetLimit.toFloat())
-                    val barColor = when {
-                        ratio >= 1f -> financeColors.expense
-                        ratio >= 0.75f -> financeColors.warning
-                        else -> financeColors.income
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(22.dp))
-                            .clickable(onClick = onOpenBudgets)
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.monthly_budget_overview),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "${PersianCalendarUtils.toPersianDigits((ratio * 100f).roundToInt().toString())}٪ مصرف شده",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = barColor
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            LinearProgressIndicator(
-                                progress = { ratio.coerceIn(0f, 1f) },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(10.dp)
-                                    .clip(CircleShape),
-                                color = barColor,
-                                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "خرج‌شده: ${PersianCalendarUtils.formatAmount(state.totalBudgetSpent, state.currency.symbolFa)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = "سقف کل: ${PersianCalendarUtils.formatAmount(state.totalBudgetLimit, state.currency.symbolFa)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
+            // Monthly Budget Goal Card (overall cap + daily safe spend)
+            item {
+                OverallBudgetGoalCard(
+                    status = state.overallBudgetStatus,
+                    warningThresholdPercent = state.budgetWarningThresholdPercent,
+                    currency = state.currency,
+                    yearMonth = state.selectedYearMonth,
+                    onEditClick = onOpenOverallBudgetEditor
+                )
             }
 
             // Recent Transactions

@@ -1,11 +1,15 @@
 package com.example
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,8 +31,12 @@ import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.ReportProblem
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -42,6 +50,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -71,12 +80,15 @@ import com.example.auth.signOutUser
 import com.example.data.FinanceDataSource
 import com.example.data.FinanceRepository
 import com.example.data.LocalGuestFinanceRepository
+import com.example.model.BudgetAlertItem
+import com.example.model.BudgetAlertSeverity
 import com.example.model.BudgetProgressItem
 import com.example.model.FinanceAccount
 import com.example.model.FinanceTransaction
 import com.example.model.TransactionType
 import com.example.ui.components.AccountEditorSheet
 import com.example.ui.components.BudgetEditorSheet
+import com.example.ui.components.OverallBudgetEditorSheet
 import com.example.ui.components.TransactionEditorSheet
 import com.example.ui.components.TransferMoneySheet
 import com.example.ui.screens.AuthScreen
@@ -85,7 +97,10 @@ import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.TransactionsScreen
 import com.example.ui.theme.KifHesabTheme
+import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.ThemeMode
+import com.example.util.BudgetAlertNotifier
+import com.example.util.BudgetAlertPreferences
 import com.example.viewmodel.FinanceUiState
 import com.example.viewmodel.FinanceViewModel
 import com.google.firebase.Firebase
@@ -218,6 +233,7 @@ private fun AuthenticatedFinanceApp(
                 }
                 FinanceViewModel(
                     repository = dataSource,
+                    alertPreferences = BudgetAlertPreferences(app),
                     currentUserId = currentUserId,
                     userDisplayName = userDisplayName
                 )
@@ -232,12 +248,36 @@ private fun AuthenticatedFinanceApp(
     var activeTab by rememberSaveable { mutableStateOf(MainTab.DASHBOARD) }
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // Modal Sheet states
+    // Notification permission state (Android 13+)
+    var hasNotificationPermission by remember {
+        mutableStateOf(BudgetAlertNotifier.hasNotificationPermission(context))
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasNotificationPermission = granted || BudgetAlertNotifier.hasNotificationPermission(context)
+    }
+    val requestNotificationPermission: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            hasNotificationPermission = true
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        BudgetAlertNotifier.ensureChannel(context)
+    }
+
+    // Modal Sheet & Alert states
     var showTransactionSheet by remember { mutableStateOf(false) }
     var editingTransaction by remember { mutableStateOf<FinanceTransaction?>(null) }
     var initialTxType by remember { mutableStateOf(TransactionType.EXPENSE) }
 
     var showTransferSheet by remember { mutableStateOf(false) }
+
+    var showOverallBudgetSheet by remember { mutableStateOf(false) }
+    var activePopupAlert by remember { mutableStateOf<BudgetAlertItem?>(null) }
 
     var showBudgetSheet by remember { mutableStateOf(false) }
     var editingBudget by remember { mutableStateOf<BudgetProgressItem?>(null) }
@@ -248,6 +288,13 @@ private fun AuthenticatedFinanceApp(
     LaunchedEffect(viewModel) {
         viewModel.feedbackMessages.collect { message ->
             snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.budgetAlertEvents.collect { alert ->
+            activePopupAlert = alert
+            BudgetAlertNotifier.notifyBudgetAlert(context, alert)
         }
     }
 
@@ -408,6 +455,7 @@ private fun AuthenticatedFinanceApp(
                                     onViewAllTransactions = { activeTab = MainTab.TRANSACTIONS },
                                     onOpenReports = { activeTab = MainTab.REPORTS },
                                     onOpenBudgets = { activeTab = MainTab.BUDGETS },
+                                    onOpenOverallBudgetEditor = { showOverallBudgetSheet = true },
                                     onAccountClick = { acc ->
                                         editingAccount = acc
                                         showAccountSheet = true
@@ -462,8 +510,11 @@ private fun AuthenticatedFinanceApp(
                                     userEmail = userEmail,
                                     isGuestMode = isGuestMode,
                                     themeMode = themeMode,
+                                    hasNotificationPermission = hasNotificationPermission,
+                                    onRequestNotificationPermission = requestNotificationPermission,
                                     onPreviousMonth = viewModel::goToPreviousMonth,
                                     onNextMonth = viewModel::goToNextMonth,
+                                    onOpenOverallBudgetEditor = { showOverallBudgetSheet = true },
                                     onAddBudget = {
                                         editingBudget = null
                                         showBudgetSheet = true
@@ -472,7 +523,7 @@ private fun AuthenticatedFinanceApp(
                                         editingBudget = budgetItem
                                         showBudgetSheet = true
                                     },
-                                    onDeleteBudget = viewModel::deleteBudget,
+                                    onDeleteBudget = { id -> viewModel.deleteBudget(id) },
                                     onAddAccount = {
                                         editingAccount = null
                                         showAccountSheet = true
@@ -555,6 +606,32 @@ private fun AuthenticatedFinanceApp(
                                 )
                             }
 
+                            if (showOverallBudgetSheet) {
+                                OverallBudgetEditorSheet(
+                                    existingBudget = state.overallBudgetStatus.budget,
+                                    currentSpent = state.overallBudgetStatus.spentAmount,
+                                    initialThresholdPercent = state.budgetWarningThresholdPercent,
+                                    yearMonth = state.selectedYearMonth,
+                                    currency = state.currency,
+                                    hasNotificationPermission = hasNotificationPermission,
+                                    isSubmitting = isSubmitting,
+                                    onRequestNotificationPermission = requestNotificationPermission,
+                                    onDismiss = { showOverallBudgetSheet = false },
+                                    onSave = { limitAmount, thresholdPct ->
+                                        viewModel.saveOverallMonthlyBudget(limitAmount, thresholdPct) {
+                                            showOverallBudgetSheet = false
+                                        }
+                                    },
+                                    onDelete = state.overallBudgetStatus.budget?.let {
+                                        { budgetId ->
+                                            viewModel.deleteBudget(budgetId) {
+                                                showOverallBudgetSheet = false
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+
                             if (showAccountSheet) {
                                 AccountEditorSheet(
                                     existingAccount = editingAccount,
@@ -573,6 +650,56 @@ private fun AuthenticatedFinanceApp(
                                             }
                                         }
                                     } else null
+                                )
+                            }
+
+                            activePopupAlert?.let { alert ->
+                                val financeColors = LocalFinanceColors.current
+                                val isExceeded = alert.severity == BudgetAlertSeverity.EXCEEDED
+                                val accentColor = if (isExceeded) financeColors.expense else financeColors.warning
+                                AlertDialog(
+                                    onDismissRequest = { activePopupAlert = null },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (isExceeded) Icons.Rounded.ReportProblem else Icons.Rounded.NotificationsActive,
+                                            contentDescription = alert.title,
+                                            tint = accentColor,
+                                            modifier = Modifier.size(32.dp)
+                                        )
+                                    },
+                                    title = {
+                                        Text(
+                                            text = alert.title,
+                                            fontWeight = FontWeight.Bold,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    },
+                                    text = {
+                                        Text(
+                                            text = alert.message,
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+                                    },
+                                    confirmButton = {
+                                        Button(
+                                            onClick = {
+                                                activePopupAlert = null
+                                                activeTab = MainTab.BUDGETS
+                                            },
+                                            modifier = Modifier.testTag("budget_alert_view_button")
+                                        ) {
+                                            Text("مشاهده بودجه")
+                                        }
+                                    },
+                                    dismissButton = {
+                                        TextButton(
+                                            onClick = { activePopupAlert = null },
+                                            modifier = Modifier.testTag("budget_alert_dismiss_button")
+                                        ) {
+                                            Text("متوجه شدم")
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("budget_alert_dialog")
                                 )
                             }
                         }
