@@ -34,6 +34,11 @@
     <string name="filter_expense">هزینه‌ها</string>
     <string name="filter_income">درآمدها</string>
     <string name="reports_title">گزارش مالی ماهانه</string>
+    <string name="visual_pie_report_title">گزارش تصویری هزینه‌ها</string>
+    <string name="open_visual_pie_report">نمایش نمودار دایره‌ای هزینه‌ها</string>
+    <string name="chart_mode_pie">دایره‌ای کامل</string>
+    <string name="chart_mode_donut">حلقه‌ای</string>
+    <string name="back_cd">بازگشت</string>
     <string name="share_report">اشتراک‌گذاری گزارش</string>
     <string name="category_breakdown">تفکیک بر اساس دسته‌بندی</string>
     <string name="six_month_comparison">مقایسه درآمد و هزینه ۶ ماه اخیر</string>

@@ -25,10 +25,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -74,6 +75,7 @@ fun DashboardScreen(
     onTransactionClick: (FinanceTransaction) -> Unit,
     onViewAllTransactions: () -> Unit,
     onOpenReports: () -> Unit,
+    onOpenVisualPieReport: () -> Unit,
     onOpenBudgets: () -> Unit,
     onOpenOverallBudgetEditor: () -> Unit,
     onAccountClick: (FinanceAccount) -> Unit,
@@ -113,23 +115,45 @@ fun DashboardScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable(onClick = onOpenReports)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        val savingsPct = PersianCalendarUtils.toPersianDigits(
-                            state.monthlyReport.savingsRatePercent.toString()
-                        )
-                        Text(
-                            text = "پس‌انداز $savingsPct٪",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            IconButton(
+                                onClick = onOpenVisualPieReport,
+                                modifier = Modifier.testTag("dashboard_open_visual_pie_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PieChart,
+                                    contentDescription = stringResource(R.string.visual_pie_report_title),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(onClick = onOpenReports)
+                        ) {
+                            val savingsPct = PersianCalendarUtils.toPersianDigits(
+                                state.monthlyReport.savingsRatePercent.toString()
+                            )
+                            Text(
+                                text = "پس‌انداز $savingsPct٪",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            )
+                        }
                     }
                 }
             }

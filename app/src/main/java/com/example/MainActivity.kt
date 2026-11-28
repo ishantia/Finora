@@ -96,6 +96,7 @@ import com.example.ui.screens.BudgetsAccountsScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.TransactionsScreen
+import com.example.ui.screens.VisualPieReportScreen
 import com.example.ui.theme.KifHesabTheme
 import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.ThemeMode
@@ -246,6 +247,7 @@ private fun AuthenticatedFinanceApp(
     val isSubmitting by viewModel.isSubmitting.collectAsStateWithLifecycle()
 
     var activeTab by rememberSaveable { mutableStateOf(MainTab.DASHBOARD) }
+    var showVisualPieReport by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     // Notification permission state (Android 13+)
@@ -310,7 +312,7 @@ private fun AuthenticatedFinanceApp(
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
-                if (!useNavigationRail) {
+                if (!useNavigationRail && !showVisualPieReport) {
                     NavigationBar(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
                     ) {
@@ -365,7 +367,7 @@ private fun AuthenticatedFinanceApp(
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                if (useNavigationRail) {
+                if (useNavigationRail && !showVisualPieReport) {
                     NavigationRail(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
                     ) {
@@ -436,6 +438,37 @@ private fun AuthenticatedFinanceApp(
                         }
 
                         is FinanceUiState.Ready -> {
+                            val shareMonthlyReport: () -> Unit = {
+                                val reportText = viewModel.buildShareableReportText(state)
+                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "گزارش مالی ماهانه کیف حساب")
+                                    putExtra(Intent.EXTRA_TEXT, reportText)
+                                }
+                                context.startActivity(
+                                    Intent.createChooser(shareIntent, "اشتراک‌گذاری گزارش مالی")
+                                )
+                            }
+
+                            if (showVisualPieReport) {
+                                VisualPieReportScreen(
+                                    state = state,
+                                    onBack = { showVisualPieReport = false },
+                                    onPreviousMonth = viewModel::goToPreviousMonth,
+                                    onNextMonth = viewModel::goToNextMonth,
+                                    onShareReport = shareMonthlyReport,
+                                    onTransactionClick = { tx ->
+                                        editingTransaction = tx
+                                        initialTxType = tx.parsedType()
+                                        showTransactionSheet = true
+                                    },
+                                    onAddExpenseClick = {
+                                        editingTransaction = null
+                                        initialTxType = TransactionType.EXPENSE
+                                        showTransactionSheet = true
+                                    }
+                                )
+                            } else {
                             when (activeTab) {
                                 MainTab.DASHBOARD -> DashboardScreen(
                                     state = state,
@@ -454,6 +487,7 @@ private fun AuthenticatedFinanceApp(
                                     },
                                     onViewAllTransactions = { activeTab = MainTab.TRANSACTIONS },
                                     onOpenReports = { activeTab = MainTab.REPORTS },
+                                    onOpenVisualPieReport = { showVisualPieReport = true },
                                     onOpenBudgets = { activeTab = MainTab.BUDGETS },
                                     onOpenOverallBudgetEditor = { showOverallBudgetSheet = true },
                                     onAccountClick = { acc ->
@@ -487,17 +521,8 @@ private fun AuthenticatedFinanceApp(
                                     state = state,
                                     onPreviousMonth = viewModel::goToPreviousMonth,
                                     onNextMonth = viewModel::goToNextMonth,
-                                    onShareReport = {
-                                        val reportText = viewModel.buildShareableReportText(state)
-                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                            type = "text/plain"
-                                            putExtra(Intent.EXTRA_SUBJECT, "گزارش مالی ماهانه کیف حساب")
-                                            putExtra(Intent.EXTRA_TEXT, reportText)
-                                        }
-                                        context.startActivity(
-                                            Intent.createChooser(shareIntent, "اشتراک‌گذاری گزارش مالی")
-                                        )
-                                    },
+                                    onOpenVisualPieReport = { showVisualPieReport = true },
+                                    onShareReport = shareMonthlyReport,
                                     onAddTransactionClick = {
                                         editingTransaction = null
                                         initialTxType = TransactionType.EXPENSE
@@ -542,6 +567,7 @@ private fun AuthenticatedFinanceApp(
                                         }
                                     }
                                 )
+                            }
                             }
 
                             // Modal Bottom Sheets
@@ -684,6 +710,7 @@ private fun AuthenticatedFinanceApp(
                                         Button(
                                             onClick = {
                                                 activePopupAlert = null
+                                                showVisualPieReport = false
                                                 activeTab = MainTab.BUDGETS
                                             },
                                             modifier = Modifier.testTag("budget_alert_view_button")
