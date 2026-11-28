@@ -49,6 +49,7 @@ sealed interface FinanceUiState {
         val currency: CurrencyUnit,
         val accountsWithBalance: List<AccountWithBalance>,
         val totalNetBalance: Long,
+        val allTransactions: List<FinanceTransaction>,
         val monthTransactions: List<FinanceTransaction>,
         val filteredTransactions: List<FinanceTransaction>,
         val recentTransactions: List<FinanceTransaction>,
@@ -380,6 +381,7 @@ class FinanceViewModel(
             currency = currency,
             accountsWithBalance = accountsWithBalance,
             totalNetBalance = totalNetBalance,
+            allTransactions = allTransactions,
             monthTransactions = monthTransactions,
             filteredTransactions = filteredTransactions,
             recentTransactions = monthTransactions.take(6),
@@ -809,6 +811,10 @@ class FinanceViewModel(
                 _feedbackMessages.tryEmit(err.localizedMessage ?: "خطا در تغییر واحد پول")
             }
         }
+    }
+
+    fun showFeedback(message: String) {
+        _feedbackMessages.tryEmit(message)
     }
 
     fun buildShareableReportText(state: FinanceUiState.Ready): String {

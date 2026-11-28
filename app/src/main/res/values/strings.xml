@@ -40,6 +40,9 @@
     <string name="chart_mode_donut">حلقه‌ای</string>
     <string name="back_cd">بازگشت</string>
     <string name="share_report">اشتراک‌گذاری گزارش</string>
+    <string name="export_csv">خروجی CSV</string>
+    <string name="export_csv_title">خروجی گرفتن به فایل CSV</string>
+    <string name="export_csv_settings_button">خروجی فایل CSV هزینه‌ها و تراکنش‌ها</string>
     <string name="category_breakdown">تفکیک بر اساس دسته‌بندی</string>
     <string name="six_month_comparison">مقایسه درآمد و هزینه ۶ ماه اخیر</string>
     <string name="daily_spending_trend">روند هزینه روزانه در ماه</string>

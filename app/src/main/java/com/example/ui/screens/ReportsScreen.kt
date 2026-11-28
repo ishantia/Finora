@@ -24,11 +24,13 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.TrendingDown
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -65,6 +67,7 @@ fun ReportsScreen(
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onOpenVisualPieReport: () -> Unit,
+    onExportCsvClick: () -> Unit,
     onShareReport: () -> Unit,
     onAddTransactionClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -102,18 +105,35 @@ fun ReportsScreen(
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold
                     )
-                    FilledTonalButton(
-                        onClick = onShareReport,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.testTag("share_monthly_report_button")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Share,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = stringResource(R.string.share_report))
+                        FilledTonalIconButton(
+                            onClick = onExportCsvClick,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("reports_export_csv_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.FileDownload,
+                                contentDescription = stringResource(R.string.export_csv),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = onShareReport,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.testTag("share_monthly_report_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Share,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = stringResource(R.string.share_report))
+                        }
                     }
                 }
             }

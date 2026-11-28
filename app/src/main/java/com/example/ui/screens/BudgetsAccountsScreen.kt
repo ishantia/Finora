@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.ButtonDefaults
@@ -81,6 +82,7 @@ fun BudgetsAccountsScreen(
     onEditAccount: (FinanceAccount) -> Unit,
     onCurrencySelected: (CurrencyUnit) -> Unit,
     onThemeModeSelected: (ThemeMode) -> Unit,
+    onExportCsvClick: () -> Unit,
     onSignOutClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -371,6 +373,26 @@ fun BudgetsAccountsScreen(
                                     )
                                 }
                             }
+                        }
+
+                        FilledTonalButton(
+                            onClick = onExportCsvClick,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("settings_export_csv_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.FileDownload,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.export_csv_settings_button),
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
 
                         OutlinedButton(

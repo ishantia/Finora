@@ -56,6 +56,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -89,6 +90,7 @@ import com.example.model.FinanceTransaction
 import com.example.model.TransactionType
 import com.example.ui.components.AccountEditorSheet
 import com.example.ui.components.BudgetEditorSheet
+import com.example.ui.components.CsvExportSheet
 import com.example.ui.components.OverallBudgetEditorSheet
 import com.example.ui.components.TransactionEditorSheet
 import com.example.ui.components.TransferMoneySheet
@@ -103,12 +105,15 @@ import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.ThemeMode
 import com.example.util.BudgetAlertNotifier
 import com.example.util.BudgetAlertPreferences
+import com.example.util.CsvExporter
+import com.example.util.PersianCalendarUtils
 import com.example.viewmodel.FinanceUiState
 import com.example.viewmodel.FinanceViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.launch
 
 private enum class MainTab(
     val labelRes: Int,
@@ -291,6 +296,30 @@ private fun AuthenticatedFinanceApp(
 
     var showOverallBudgetSheet by remember { mutableStateOf(false) }
     var activePopupAlert by remember { mutableStateOf<BudgetAlertItem?>(null) }
+
+    var showCsvExportSheet by remember { mutableStateOf(false) }
+    var pendingCsvContent by remember { mutableStateOf<String?>(null) }
+    var pendingCsvRowCount by remember { mutableIntStateOf(0) }
+
+    val createCsvDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        val content = pendingCsvContent
+        val rowCount = pendingCsvRowCount
+        pendingCsvContent = null
+        pendingCsvRowCount = 0
+        if (uri != null && content != null) {
+            scope.launch {
+                val writeResult = CsvExporter.writeCsvToUri(context, uri, content)
+                writeResult.onSuccess {
+                    val countFa = PersianCalendarUtils.toPersianDigits(rowCount.toString())
+                    viewModel.showFeedback("فایل CSV با $countFa ردیف با موفقیت ذخیره شد")
+                }.onFailure { err ->
+                    viewModel.showFeedback(err.localizedMessage ?: "خطا در ذخیره فایل CSV")
+                }
+            }
+        }
+    }
 
     var showBudgetSheet by remember { mutableStateOf(false) }
     var editingBudget by remember { mutableStateOf<BudgetProgressItem?>(null) }
@@ -525,7 +554,8 @@ private fun AuthenticatedFinanceApp(
                                         editingTransaction = null
                                         initialTxType = TransactionType.EXPENSE
                                         showTransactionSheet = true
-                                    }
+                                    },
+                                    onExportCsvClick = { showCsvExportSheet = true }
                                 )
 
                                 MainTab.REPORTS -> ReportsScreen(
@@ -533,6 +563,7 @@ private fun AuthenticatedFinanceApp(
                                     onPreviousMonth = viewModel::goToPreviousMonth,
                                     onNextMonth = viewModel::goToNextMonth,
                                     onOpenVisualPieReport = { showVisualPieReport = true },
+                                    onExportCsvClick = { showCsvExportSheet = true },
                                     onShareReport = shareMonthlyReport,
                                     onAddTransactionClick = {
                                         editingTransaction = null
@@ -570,6 +601,7 @@ private fun AuthenticatedFinanceApp(
                                     },
                                     onCurrencySelected = viewModel::updateCurrency,
                                     onThemeModeSelected = onThemeModeChange,
+                                    onExportCsvClick = { showCsvExportSheet = true },
                                     onSignOutClick = {
                                         if (isGuestMode) {
                                             onExitGuestMode()
@@ -665,6 +697,36 @@ private fun AuthenticatedFinanceApp(
                                                 showOverallBudgetSheet = false
                                             }
                                         }
+                                    }
+                                )
+                            }
+
+                            if (showCsvExportSheet) {
+                                CsvExportSheet(
+                                    selectedYearMonth = state.selectedYearMonth,
+                                    monthTransactions = state.monthTransactions,
+                                    allTransactions = state.allTransactions,
+                                    currency = state.currency,
+                                    onDismiss = { showCsvExportSheet = false },
+                                    onConfirmExport = { exportScope ->
+                                        val rows = CsvExporter.filterTransactionsForScope(
+                                            scope = exportScope,
+                                            monthTransactions = state.monthTransactions,
+                                            allTransactions = state.allTransactions
+                                        )
+                                        val csvContent = CsvExporter.generateCsvContent(
+                                            transactions = rows,
+                                            accounts = state.accountsWithBalance,
+                                            currency = state.currency
+                                        )
+                                        val fileName = CsvExporter.suggestFileName(
+                                            scope = exportScope,
+                                            selectedYearMonth = state.selectedYearMonth
+                                        )
+                                        pendingCsvContent = csvContent
+                                        pendingCsvRowCount = rows.size
+                                        showCsvExportSheet = false
+                                        createCsvDocumentLauncher.launch(fileName)
                                     }
                                 )
                             }
