@@ -76,6 +76,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.auth.isFirebaseConfigured
 import com.example.auth.signOutUser
 import com.example.data.FinanceDataSource
 import com.example.data.FinanceRepository
@@ -147,18 +148,26 @@ private fun AppRoot(
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit
 ) {
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val context = LocalContext.current
+    val isFirebaseReady = remember(context) { isFirebaseConfigured(context) }
+    var currentUser by remember(isFirebaseReady) {
+        mutableStateOf(if (isFirebaseReady) Firebase.auth.currentUser else null)
+    }
     var isGuestMode by rememberSaveable { mutableStateOf(false) }
 
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
-            if (auth.currentUser != null) {
-                isGuestMode = false
+    DisposableEffect(isFirebaseReady) {
+        if (!isFirebaseReady) {
+            onDispose { }
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { auth ->
+                currentUser = auth.currentUser
+                if (auth.currentUser != null) {
+                    isGuestMode = false
+                }
             }
+            Firebase.auth.addAuthStateListener(listener)
+            onDispose { Firebase.auth.removeAuthStateListener(listener) }
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
     val user = currentUser
@@ -194,7 +203,9 @@ private fun AppRoot(
             AuthScreen(
                 onAuthSuccess = {
                     isGuestMode = false
-                    currentUser = Firebase.auth.currentUser
+                    if (isFirebaseReady) {
+                        currentUser = Firebase.auth.currentUser
+                    }
                 },
                 onGuestSignIn = {
                     isGuestMode = true
