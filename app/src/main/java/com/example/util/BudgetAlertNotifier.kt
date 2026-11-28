@@ -29,13 +29,13 @@ class BudgetAlertPreferences(context: Context) {
 
     companion object {
         const val DEFAULT_THRESHOLD_PERCENT = 80
-        private const val PREFS_NAME = "kifhesab_budget_alert_prefs"
+        private const val PREFS_NAME = "finora_budget_alert_prefs"
         private const val KEY_THRESHOLD = "warning_threshold_percent"
     }
 }
 
 object BudgetAlertNotifier {
-    private const val CHANNEL_ID = "kifhesab_budget_alerts"
+    private const val CHANNEL_ID = "finora_budget_alerts"
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

@@ -92,7 +92,7 @@ private val DarkColorScheme = darkColorScheme(
     onErrorContainer = DarkCoralOnErrorContainer
 )
 
-private val KifHesabShapes = Shapes(
+private val FinoraShapes = Shapes(
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(18.dp),
     large = RoundedCornerShape(24.dp),
@@ -100,7 +100,7 @@ private val KifHesabShapes = Shapes(
 )
 
 @Composable
-fun KifHesabTheme(
+fun FinoraTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     content: @Composable () -> Unit
 ) {
@@ -132,7 +132,7 @@ fun KifHesabTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography,
-            shapes = KifHesabShapes,
+            shapes = FinoraShapes,
             content = content
         )
     }

@@ -53,10 +53,10 @@ object CsvExporter {
     fun suggestFileName(scope: CsvExportScope, selectedYearMonth: String): String {
         val safeYm = selectedYearMonth.replace(Regex("[^0-9-]"), "")
         return when (scope) {
-            CsvExportScope.MONTH_EXPENSES -> "kifhesab_expenses_$safeYm.csv"
-            CsvExportScope.MONTH_ALL -> "kifhesab_transactions_$safeYm.csv"
-            CsvExportScope.ALL_EXPENSES -> "kifhesab_all_expenses.csv"
-            CsvExportScope.ALL_TRANSACTIONS -> "kifhesab_all_transactions.csv"
+            CsvExportScope.MONTH_EXPENSES -> "finora_expenses_$safeYm.csv"
+            CsvExportScope.MONTH_ALL -> "finora_transactions_$safeYm.csv"
+            CsvExportScope.ALL_EXPENSES -> "finora_all_expenses.csv"
+            CsvExportScope.ALL_TRANSACTIONS -> "finora_all_transactions.csv"
         }
     }
 

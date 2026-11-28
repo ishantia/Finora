@@ -550,7 +550,7 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
 
     companion object {
         const val GUEST_UID = "guest_local"
-        private const val PREFS_NAME = "kifhesab_guest_local_store"
+        private const val PREFS_NAME = "finora_guest_local_store"
         private const val KEY_PROFILE = "guest_profile"
         private const val KEY_ACCOUNTS = "guest_accounts"
         private const val KEY_TRANSACTIONS = "guest_transactions"

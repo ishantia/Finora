@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "KifHesab"
+rootProject.name = "Finora"
 
 include(":app")

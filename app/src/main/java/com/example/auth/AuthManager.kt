@@ -8,6 +8,8 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
+import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -32,19 +34,12 @@ private const val AUTH_TAG = "Auth"
 fun isFirebaseConfigured(context: Context): Boolean =
     FirebaseApp.getApps(context.applicationContext).isNotEmpty()
 
-private fun resolveWebClientId(context: Context): String? {
-    val resId = context.resources.getIdentifier(
-        "default_web_client_id",
-        "string",
-        context.packageName
-    )
-    if (resId == 0) return null
-    return try {
-        context.getString(resId).takeIf { it.isNotBlank() }
+private fun readWebClientId(context: Context): String? =
+    try {
+        context.getString(R.string.default_web_client_id).takeIf { it.isNotBlank() }
     } catch (_: Exception) {
         null
     }
-}
 
 fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
     val listener = FirebaseAuth.AuthStateListener { auth ->
@@ -69,7 +64,7 @@ fun attemptAutoSignIn(
         onAuthSuccess()
         return
     }
-    val clientId = resolveWebClientId(context)
+    val clientId = readWebClientId(context)
     if (clientId == null) {
         onUnauthenticated()
         return
@@ -116,7 +111,7 @@ fun onGoogleSignInClicked(
         onAuthError("پیکربندی فایربیس در این نسخه موجود نیست. لطفاً از «ورود به عنوان مهمان» استفاده کنید.")
         return
     }
-    val clientId = resolveWebClientId(context)
+    val clientId = readWebClientId(context)
     if (clientId == null) {
         onAuthError("پیکربندی ورود گوگل در این نسخه موجود نیست. لطفاً از «ورود به عنوان مهمان» استفاده کنید.")
         return
@@ -144,6 +139,9 @@ fun onGoogleSignInClicked(
         } catch (e: GetCredentialCancellationException) {
             Log.w(AUTH_TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
             onAuthCancelled()
+        } catch (e: NoCredentialException) {
+            Log.w(AUTH_TAG, "No Google account available on device: ${e.message}", e)
+            onAuthError("هیچ حساب گوگلی روی این دستگاه یافت نشد. ابتدا حساب گوگل خود را در تنظیمات گوشی اضافه کنید یا از «ورود به عنوان مهمان» استفاده نمایید.")
         } catch (e: Exception) {
             Log.e(AUTH_TAG, "Google Sign-In failed", e)
             onAuthError(e.localizedMessage ?: "خطا در ورود با حساب گوگل. لطفاً دوباره تلاش کنید.")

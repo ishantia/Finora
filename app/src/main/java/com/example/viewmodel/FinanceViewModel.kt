@@ -822,7 +822,7 @@ class FinanceViewModel(
         val cur = state.currency.symbolFa
         val monthTitle = PersianCalendarUtils.formatYearMonthTitle(report.yearMonth)
         val sb = StringBuilder()
-        sb.appendLine("📊 گزارش مالی ماهانه کیف حساب — $monthTitle")
+        sb.appendLine("📊 گزارش مالی ماهانه فینورا — $monthTitle")
         sb.appendLine("────────────────────")
         sb.appendLine("💰 کل درآمد: ${PersianCalendarUtils.formatAmount(report.totalIncome, cur)}")
         sb.appendLine("💸 کل هزینه: ${PersianCalendarUtils.formatAmount(report.totalExpense, cur)}")

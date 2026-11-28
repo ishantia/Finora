@@ -10,6 +10,21 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -100,7 +115,7 @@ import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.TransactionsScreen
 import com.example.ui.screens.VisualPieReportScreen
-import com.example.ui.theme.KifHesabTheme
+import com.example.ui.theme.FinoraTheme
 import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.ThemeMode
 import com.example.util.BudgetAlertNotifier
@@ -127,13 +142,20 @@ private enum class MainTab(
     BUDGETS(R.string.nav_budgets, Icons.Rounded.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet, "nav_tab_budgets")
 }
 
+private sealed interface ActiveDestination {
+    data class Tab(val tab: MainTab) : ActiveDestination
+    data object VisualPieReport : ActiveDestination
+}
+
+private enum class RootSessionState { AUTH, GOOGLE_USER, GUEST }
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             var themeMode by rememberSaveable { mutableStateOf(ThemeMode.SYSTEM) }
-            KifHesabTheme(themeMode = themeMode) {
+            FinoraTheme(themeMode = themeMode) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
@@ -176,46 +198,67 @@ private fun AppRoot(
     }
 
     val user = currentUser
-    when {
-        user != null -> {
-            val uid = user.uid
-            key(uid) {
-                AuthenticatedFinanceApp(
-                    currentUserId = uid,
-                    userDisplayName = user.displayName ?: "",
-                    userEmail = user.email,
-                    isGuestMode = false,
-                    themeMode = themeMode,
-                    onThemeModeChange = onThemeModeChange,
-                    onExitGuestMode = {}
+    val sessionState = when {
+        user != null -> RootSessionState.GOOGLE_USER
+        isGuestMode -> RootSessionState.GUEST
+        else -> RootSessionState.AUTH
+    }
+
+    AnimatedContent(
+        targetState = sessionState,
+        transitionSpec = {
+            (fadeIn(animationSpec = tween(320, easing = FastOutSlowInEasing)) +
+                scaleIn(initialScale = 0.97f, animationSpec = tween(320, easing = FastOutSlowInEasing)))
+                .togetherWith(
+                    fadeOut(animationSpec = tween(220, easing = FastOutSlowInEasing))
                 )
-            }
-        }
-        isGuestMode -> {
-            key(LocalGuestFinanceRepository.GUEST_UID) {
-                AuthenticatedFinanceApp(
-                    currentUserId = LocalGuestFinanceRepository.GUEST_UID,
-                    userDisplayName = "کاربر مهمان",
-                    userEmail = null,
-                    isGuestMode = true,
-                    themeMode = themeMode,
-                    onThemeModeChange = onThemeModeChange,
-                    onExitGuestMode = { isGuestMode = false }
-                )
-            }
-        }
-        else -> {
-            AuthScreen(
-                onAuthSuccess = {
-                    isGuestMode = false
-                    if (isFirebaseReady) {
-                        currentUser = Firebase.auth.currentUser
+        },
+        label = "root_session_transition"
+    ) { targetSession ->
+        when (targetSession) {
+            RootSessionState.GOOGLE_USER -> {
+                val activeUser = currentUser
+                if (activeUser != null) {
+                    val uid = activeUser.uid
+                    key(uid) {
+                        AuthenticatedFinanceApp(
+                            currentUserId = uid,
+                            userDisplayName = activeUser.displayName ?: "",
+                            userEmail = activeUser.email,
+                            isGuestMode = false,
+                            themeMode = themeMode,
+                            onThemeModeChange = onThemeModeChange,
+                            onExitGuestMode = {}
+                        )
                     }
-                },
-                onGuestSignIn = {
-                    isGuestMode = true
                 }
-            )
+            }
+            RootSessionState.GUEST -> {
+                key(LocalGuestFinanceRepository.GUEST_UID) {
+                    AuthenticatedFinanceApp(
+                        currentUserId = LocalGuestFinanceRepository.GUEST_UID,
+                        userDisplayName = "کاربر مهمان",
+                        userEmail = null,
+                        isGuestMode = true,
+                        themeMode = themeMode,
+                        onThemeModeChange = onThemeModeChange,
+                        onExitGuestMode = { isGuestMode = false }
+                    )
+                }
+            }
+            RootSessionState.AUTH -> {
+                AuthScreen(
+                    onAuthSuccess = {
+                        isGuestMode = false
+                        if (isFirebaseReady) {
+                            currentUser = Firebase.auth.currentUser
+                        }
+                    },
+                    onGuestSignIn = {
+                        isGuestMode = true
+                    }
+                )
+            }
         }
     }
 }
@@ -352,7 +395,11 @@ private fun AuthenticatedFinanceApp(
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
-                if (!useNavigationRail && !showVisualPieReport) {
+                AnimatedVisibility(
+                    visible = !useNavigationRail && !showVisualPieReport,
+                    enter = fadeIn(tween(220)) + expandVertically(tween(240, easing = FastOutSlowInEasing)),
+                    exit = fadeOut(tween(180)) + shrinkVertically(tween(200, easing = FastOutSlowInEasing))
+                ) {
                     NavigationBar(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
                     ) {
@@ -482,7 +529,7 @@ private fun AuthenticatedFinanceApp(
                                 val reportText = viewModel.buildShareableReportText(state)
                                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
-                                    putExtra(Intent.EXTRA_SUBJECT, "گزارش مالی ماهانه کیف حساب")
+                                    putExtra(Intent.EXTRA_SUBJECT, "گزارش مالی ماهانه فینورا")
                                     putExtra(Intent.EXTRA_TEXT, reportText)
                                 }
                                 context.startActivity(
@@ -490,127 +537,183 @@ private fun AuthenticatedFinanceApp(
                                 )
                             }
 
-                            if (showVisualPieReport) {
-                                VisualPieReportScreen(
-                                    state = state,
-                                    onBack = { showVisualPieReport = false },
-                                    onPreviousMonth = viewModel::goToPreviousMonth,
-                                    onNextMonth = viewModel::goToNextMonth,
-                                    onShareReport = shareMonthlyReport,
-                                    onTransactionClick = { tx ->
-                                        editingTransaction = tx
-                                        initialTxType = tx.parsedType()
-                                        showTransactionSheet = true
-                                    },
-                                    onAddExpenseClick = {
-                                        editingTransaction = null
-                                        initialTxType = TransactionType.EXPENSE
-                                        showTransactionSheet = true
-                                    }
-                                )
+                            val activeDestination: ActiveDestination = if (showVisualPieReport) {
+                                ActiveDestination.VisualPieReport
                             } else {
-                            when (activeTab) {
-                                MainTab.DASHBOARD -> DashboardScreen(
-                                    state = state,
-                                    onPreviousMonth = viewModel::goToPreviousMonth,
-                                    onNextMonth = viewModel::goToNextMonth,
-                                    onQuickAddTransaction = { type ->
-                                        editingTransaction = null
-                                        initialTxType = type
-                                        showTransactionSheet = true
-                                    },
-                                    onOpenTransfer = { showTransferSheet = true },
-                                    onTransactionClick = { tx ->
-                                        editingTransaction = tx
-                                        initialTxType = tx.parsedType()
-                                        showTransactionSheet = true
-                                    },
-                                    onViewAllTransactions = { activeTab = MainTab.TRANSACTIONS },
-                                    onOpenReports = { activeTab = MainTab.REPORTS },
-                                    onOpenVisualPieReport = { showVisualPieReport = true },
-                                    onOpenBudgets = { activeTab = MainTab.BUDGETS },
-                                    onOpenOverallBudgetEditor = { showOverallBudgetSheet = true },
-                                    onAccountClick = { acc ->
-                                        editingAccount = acc
-                                        showAccountSheet = true
-                                    }
-                                )
+                                ActiveDestination.Tab(activeTab)
+                            }
 
-                                MainTab.TRANSACTIONS -> TransactionsScreen(
-                                    state = state,
-                                    filterState = filterState,
-                                    onPreviousMonth = viewModel::goToPreviousMonth,
-                                    onNextMonth = viewModel::goToNextMonth,
-                                    onSearchQueryChange = viewModel::updateSearchQuery,
-                                    onTypeFilterChange = viewModel::updateTypeFilter,
-                                    onCategoryFilterChange = viewModel::updateCategoryFilter,
-                                    onClearFilters = viewModel::clearFilters,
-                                    onTransactionClick = { tx ->
-                                        editingTransaction = tx
-                                        initialTxType = tx.parsedType()
-                                        showTransactionSheet = true
-                                    },
-                                    onAddTransactionClick = {
-                                        editingTransaction = null
-                                        initialTxType = TransactionType.EXPENSE
-                                        showTransactionSheet = true
-                                    },
-                                    onExportCsvClick = { showCsvExportSheet = true }
-                                )
-
-                                MainTab.REPORTS -> ReportsScreen(
-                                    state = state,
-                                    onPreviousMonth = viewModel::goToPreviousMonth,
-                                    onNextMonth = viewModel::goToNextMonth,
-                                    onOpenVisualPieReport = { showVisualPieReport = true },
-                                    onExportCsvClick = { showCsvExportSheet = true },
-                                    onShareReport = shareMonthlyReport,
-                                    onAddTransactionClick = {
-                                        editingTransaction = null
-                                        initialTxType = TransactionType.EXPENSE
-                                        showTransactionSheet = true
-                                    }
-                                )
-
-                                MainTab.BUDGETS -> BudgetsAccountsScreen(
-                                    state = state,
-                                    userEmail = userEmail,
-                                    isGuestMode = isGuestMode,
-                                    themeMode = themeMode,
-                                    hasNotificationPermission = hasNotificationPermission,
-                                    onRequestNotificationPermission = requestNotificationPermission,
-                                    onPreviousMonth = viewModel::goToPreviousMonth,
-                                    onNextMonth = viewModel::goToNextMonth,
-                                    onOpenOverallBudgetEditor = { showOverallBudgetSheet = true },
-                                    onAddBudget = {
-                                        editingBudget = null
-                                        showBudgetSheet = true
-                                    },
-                                    onEditBudget = { budgetItem ->
-                                        editingBudget = budgetItem
-                                        showBudgetSheet = true
-                                    },
-                                    onDeleteBudget = { id -> viewModel.deleteBudget(id) },
-                                    onAddAccount = {
-                                        editingAccount = null
-                                        showAccountSheet = true
-                                    },
-                                    onEditAccount = { acc ->
-                                        editingAccount = acc
-                                        showAccountSheet = true
-                                    },
-                                    onCurrencySelected = viewModel::updateCurrency,
-                                    onThemeModeSelected = onThemeModeChange,
-                                    onExportCsvClick = { showCsvExportSheet = true },
-                                    onSignOutClick = {
-                                        if (isGuestMode) {
-                                            onExitGuestMode()
-                                        } else {
-                                            signOutUser(credentialManager, scope)
+                            AnimatedContent(
+                                targetState = activeDestination,
+                                transitionSpec = {
+                                    when {
+                                        targetState is ActiveDestination.VisualPieReport -> {
+                                            (slideInVertically(
+                                                animationSpec = tween(300, easing = FastOutSlowInEasing),
+                                                initialOffsetY = { it / 10 }
+                                            ) + fadeIn(tween(260, easing = FastOutSlowInEasing)) +
+                                                scaleIn(initialScale = 0.96f, animationSpec = tween(280, easing = FastOutSlowInEasing)))
+                                                .togetherWith(
+                                                    fadeOut(tween(180, easing = FastOutSlowInEasing))
+                                                )
+                                        }
+                                        initialState is ActiveDestination.VisualPieReport -> {
+                                            (fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                                                scaleIn(initialScale = 0.98f, animationSpec = tween(240, easing = FastOutSlowInEasing)))
+                                                .togetherWith(
+                                                    slideOutVertically(
+                                                        animationSpec = tween(240, easing = FastOutSlowInEasing),
+                                                        targetOffsetY = { it / 10 }
+                                                    ) + fadeOut(tween(200, easing = FastOutSlowInEasing)) +
+                                                        scaleOut(targetScale = 0.96f, animationSpec = tween(220))
+                                                )
+                                        }
+                                        initialState is ActiveDestination.Tab && targetState is ActiveDestination.Tab -> {
+                                            val fromIdx = (initialState as ActiveDestination.Tab).tab.ordinal
+                                            val toIdx = (targetState as ActiveDestination.Tab).tab.ordinal
+                                            // RTL directional slide: advancing to next tab glides from left (-x)
+                                            val enterDir = if (toIdx >= fromIdx) -1 else 1
+                                            val exitDir = -enterDir
+                                            (slideInHorizontally(
+                                                animationSpec = tween(280, easing = FastOutSlowInEasing),
+                                                initialOffsetX = { fullWidth -> (fullWidth / 8) * enterDir }
+                                            ) + fadeIn(tween(240, easing = FastOutSlowInEasing)))
+                                                .togetherWith(
+                                                    slideOutHorizontally(
+                                                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                                        targetOffsetX = { fullWidth -> (fullWidth / 10) * exitDir }
+                                                    ) + fadeOut(tween(180, easing = FastOutSlowInEasing))
+                                                )
+                                        }
+                                        else -> {
+                                            fadeIn(tween(240)).togetherWith(fadeOut(tween(180)))
                                         }
                                     }
-                                )
-                            }
+                                },
+                                label = "main_screen_transition"
+                            ) { destination ->
+                                when (destination) {
+                                    is ActiveDestination.VisualPieReport -> VisualPieReportScreen(
+                                        state = state,
+                                        onBack = { showVisualPieReport = false },
+                                        onPreviousMonth = viewModel::goToPreviousMonth,
+                                        onNextMonth = viewModel::goToNextMonth,
+                                        onShareReport = shareMonthlyReport,
+                                        onTransactionClick = { tx ->
+                                            editingTransaction = tx
+                                            initialTxType = tx.parsedType()
+                                            showTransactionSheet = true
+                                        },
+                                        onAddExpenseClick = {
+                                            editingTransaction = null
+                                            initialTxType = TransactionType.EXPENSE
+                                            showTransactionSheet = true
+                                        }
+                                    )
+
+                                    is ActiveDestination.Tab -> when (destination.tab) {
+                                        MainTab.DASHBOARD -> DashboardScreen(
+                                            state = state,
+                                            onPreviousMonth = viewModel::goToPreviousMonth,
+                                            onNextMonth = viewModel::goToNextMonth,
+                                            onQuickAddTransaction = { type ->
+                                                editingTransaction = null
+                                                initialTxType = type
+                                                showTransactionSheet = true
+                                            },
+                                            onOpenTransfer = { showTransferSheet = true },
+                                            onTransactionClick = { tx ->
+                                                editingTransaction = tx
+                                                initialTxType = tx.parsedType()
+                                                showTransactionSheet = true
+                                            },
+                                            onViewAllTransactions = { activeTab = MainTab.TRANSACTIONS },
+                                            onOpenReports = { activeTab = MainTab.REPORTS },
+                                            onOpenVisualPieReport = { showVisualPieReport = true },
+                                            onOpenBudgets = { activeTab = MainTab.BUDGETS },
+                                            onOpenOverallBudgetEditor = { showOverallBudgetSheet = true },
+                                            onAccountClick = { acc ->
+                                                editingAccount = acc
+                                                showAccountSheet = true
+                                            }
+                                        )
+
+                                        MainTab.TRANSACTIONS -> TransactionsScreen(
+                                            state = state,
+                                            filterState = filterState,
+                                            onPreviousMonth = viewModel::goToPreviousMonth,
+                                            onNextMonth = viewModel::goToNextMonth,
+                                            onSearchQueryChange = viewModel::updateSearchQuery,
+                                            onTypeFilterChange = viewModel::updateTypeFilter,
+                                            onCategoryFilterChange = viewModel::updateCategoryFilter,
+                                            onClearFilters = viewModel::clearFilters,
+                                            onTransactionClick = { tx ->
+                                                editingTransaction = tx
+                                                initialTxType = tx.parsedType()
+                                                showTransactionSheet = true
+                                            },
+                                            onAddTransactionClick = {
+                                                editingTransaction = null
+                                                initialTxType = TransactionType.EXPENSE
+                                                showTransactionSheet = true
+                                            },
+                                            onExportCsvClick = { showCsvExportSheet = true }
+                                        )
+
+                                        MainTab.REPORTS -> ReportsScreen(
+                                            state = state,
+                                            onPreviousMonth = viewModel::goToPreviousMonth,
+                                            onNextMonth = viewModel::goToNextMonth,
+                                            onOpenVisualPieReport = { showVisualPieReport = true },
+                                            onExportCsvClick = { showCsvExportSheet = true },
+                                            onShareReport = shareMonthlyReport,
+                                            onAddTransactionClick = {
+                                                editingTransaction = null
+                                                initialTxType = TransactionType.EXPENSE
+                                                showTransactionSheet = true
+                                            }
+                                        )
+
+                                        MainTab.BUDGETS -> BudgetsAccountsScreen(
+                                            state = state,
+                                            userEmail = userEmail,
+                                            isGuestMode = isGuestMode,
+                                            themeMode = themeMode,
+                                            hasNotificationPermission = hasNotificationPermission,
+                                            onRequestNotificationPermission = requestNotificationPermission,
+                                            onPreviousMonth = viewModel::goToPreviousMonth,
+                                            onNextMonth = viewModel::goToNextMonth,
+                                            onOpenOverallBudgetEditor = { showOverallBudgetSheet = true },
+                                            onAddBudget = {
+                                                editingBudget = null
+                                                showBudgetSheet = true
+                                            },
+                                            onEditBudget = { budgetItem ->
+                                                editingBudget = budgetItem
+                                                showBudgetSheet = true
+                                            },
+                                            onDeleteBudget = { id -> viewModel.deleteBudget(id) },
+                                            onAddAccount = {
+                                                editingAccount = null
+                                                showAccountSheet = true
+                                            },
+                                            onEditAccount = { acc ->
+                                                editingAccount = acc
+                                                showAccountSheet = true
+                                            },
+                                            onCurrencySelected = viewModel::updateCurrency,
+                                            onThemeModeSelected = onThemeModeChange,
+                                            onExportCsvClick = { showCsvExportSheet = true },
+                                            onSignOutClick = {
+                                                if (isGuestMode) {
+                                                    onExitGuestMode()
+                                                } else {
+                                                    signOutUser(credentialManager, scope)
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
                             }
 
                             // Modal Bottom Sheets

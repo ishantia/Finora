@@ -1,6 +1,7 @@
 <resources>
-    <string name="app_name">کیف حساب</string>
-    <string name="auth_title">کیف حساب</string>
+    <string name="app_name">Finora</string>
+    <string name="brand_name_fa">فینورا</string>
+    <string name="auth_title">فینورا</string>
     <string name="auth_subtitle">مدیریت هوشمند دخل و خرج، بودجه‌بندی ماهانه و تحلیل گرافیکی هزینه‌ها</string>
     <string name="auth_feature_sync">همگام‌سازی امن و ابری در همه دستگاه‌ها</string>
     <string name="auth_feature_charts">نمودارهای تحلیلی و گزارش جامع ماهانه</string>
@@ -83,6 +84,6 @@
     <string name="error_retry">تلاش مجدد</string>
     <string name="previous_month_cd">ماه قبل</string>
     <string name="next_month_cd">ماه بعد</string>
-    <string name="hero_illustration_cd">تصویر خوش‌آمدگویی کیف حساب</string>
+    <string name="hero_illustration_cd">تصویر خوش‌آمدگویی فینورا</string>
     <string name="empty_ledger_cd">تصویر دفترچه خالی تراکنش‌ها</string>
 </resources>
