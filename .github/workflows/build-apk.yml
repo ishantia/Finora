@@ -90,3 +90,47 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
           if-no-files-found: error
+
+      - name: Send APK to Telegram
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "::warning::TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID secret is not set. Skipping Telegram upload."
+            exit 0
+          fi
+
+          APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "$APK_SRC" ]; then
+            echo "::error::APK file not found at $APK_SRC"
+            exit 1
+          fi
+
+          VERSION_NAME=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/' || true)
+          VERSION_CODE=$(grep -m1 'versionCode' app/build.gradle.kts | sed -E 's/[^0-9]*([0-9]+).*/\1/' || true)
+          SHORT_SHA="${GITHUB_SHA::7}"
+          [ -z "$VERSION_NAME" ] && VERSION_NAME="debug"
+          [ -z "$VERSION_CODE" ] && VERSION_CODE="0"
+
+          APK_OUT="Finora-v${VERSION_NAME}.apk"
+          cp "$APK_SRC" "$APK_OUT"
+
+          FIRST_LINE_MSG=$(printf '%s' "$COMMIT_MSG" | head -n 1 | cut -c1-120)
+          CAPTION="🚀 Finora v${VERSION_NAME} (Build ${VERSION_CODE})
+          📦 پکیج: ir.ishantia.finora
+          🔖 کامیت: ${SHORT_SHA} (${GITHUB_REF_NAME})
+          📝 ${FIRST_LINE_MSG:-Manual build}"
+
+          RESPONSE=$(curl -sS \
+            -F "chat_id=${TELEGRAM_CHAT_ID}" \
+            -F "document=@${APK_OUT};type=application/vnd.android.package-archive" \
+            -F "caption=${CAPTION}" \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument")
+
+          if ! printf '%s' "$RESPONSE" | grep -q '"ok":true'; then
+            echo "::error::Telegram upload failed: $RESPONSE"
+            exit 1
+          fi
+          echo "APK sent to Telegram successfully: $APK_OUT"
