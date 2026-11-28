@@ -52,15 +52,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ai.AiAdviceUiState
+import com.example.data.SavingsGoal
 import com.example.model.AccountWithBalance
 import com.example.model.CurrencyUnit
 import com.example.model.FinanceAccount
 import com.example.model.FinanceTransaction
 import com.example.model.TransactionType
+import com.example.ui.components.AiDailyCoachCard
 import com.example.ui.components.BudgetAlertBannerCard
 import com.example.ui.components.EmptyLedgerCard
 import com.example.ui.components.JalaliMonthSelector
 import com.example.ui.components.OverallBudgetGoalCard
+import com.example.ui.components.RecurringBillsSummaryCard
+import com.example.ui.components.SavingsGoalsSectionCard
 import com.example.ui.components.TransactionItemRow
 import com.example.ui.components.parseHexColor
 import com.example.ui.theme.LocalFinanceColors
@@ -77,8 +82,19 @@ import com.example.viewmodel.FinanceUiState
 @Composable
 fun DashboardScreen(
     state: FinanceUiState.Ready,
+    isGuestMode: Boolean,
+    userEmail: String?,
+    aiAdviceState: AiAdviceUiState,
+    savingsGoals: List<SavingsGoal>,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
+    onJumpToCurrentMonth: () -> Unit,
+    onRefreshAiAdvice: () -> Unit,
+    onOpenAskAiSheet: () -> Unit,
+    onPromptSignInForAi: () -> Unit,
+    onAddSavingsGoal: () -> Unit,
+    onContributeSavingsGoal: (SavingsGoal) -> Unit,
+    onDeleteSavingsGoal: (SavingsGoal) -> Unit,
     onQuickAddTransaction: (TransactionType) -> Unit,
     onOpenTransfer: () -> Unit,
     onTransactionClick: (FinanceTransaction) -> Unit,
@@ -190,7 +206,8 @@ fun DashboardScreen(
                 JalaliMonthSelector(
                     yearMonth = state.selectedYearMonth,
                     onPreviousMonth = onPreviousMonth,
-                    onNextMonth = onNextMonth
+                    onNextMonth = onNextMonth,
+                    onJumpToCurrentMonth = onJumpToCurrentMonth
                 )
             }
 
@@ -250,6 +267,18 @@ fun DashboardScreen(
                 }
             }
 
+            // Daily AI Financial Coach Card
+            item {
+                AiDailyCoachCard(
+                    adviceState = aiAdviceState,
+                    isGuestMode = isGuestMode,
+                    userEmail = userEmail,
+                    onGenerateOrRefresh = onRefreshAiAdvice,
+                    onOpenAskAiSheet = onOpenAskAiSheet,
+                    onPromptSignIn = onPromptSignInForAi
+                )
+            }
+
             // Accounts Carousel
             if (state.accountsWithBalance.isNotEmpty()) {
                 item {
@@ -280,6 +309,26 @@ fun DashboardScreen(
                     currency = state.currency,
                     yearMonth = state.selectedYearMonth,
                     onEditClick = onOpenOverallBudgetEditor
+                )
+            }
+
+            // Savings Goals Card
+            item {
+                SavingsGoalsSectionCard(
+                    goals = savingsGoals,
+                    currency = state.currency,
+                    onAddGoal = onAddSavingsGoal,
+                    onContributeGoal = onContributeSavingsGoal,
+                    onDeleteGoal = onDeleteSavingsGoal
+                )
+            }
+
+            // Recurring Bills & Subscriptions Overview
+            item {
+                RecurringBillsSummaryCard(
+                    allTransactions = state.allTransactions,
+                    currency = state.currency,
+                    onTransactionClick = onTransactionClick
                 )
             }
 

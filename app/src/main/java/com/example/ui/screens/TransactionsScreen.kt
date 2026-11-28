@@ -56,6 +56,7 @@ fun TransactionsScreen(
     filterState: FilterState,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
+    onJumpToCurrentMonth: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onTypeFilterChange: (TransactionFilterType) -> Unit,
     onCategoryFilterChange: (String?) -> Unit,
@@ -125,7 +126,8 @@ fun TransactionsScreen(
                 JalaliMonthSelector(
                     yearMonth = state.selectedYearMonth,
                     onPreviousMonth = onPreviousMonth,
-                    onNextMonth = onNextMonth
+                    onNextMonth = onNextMonth,
+                    onJumpToCurrentMonth = onJumpToCurrentMonth
                 )
             }
 

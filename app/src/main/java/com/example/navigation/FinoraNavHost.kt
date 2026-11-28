@@ -31,6 +31,9 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import com.example.R
+import com.example.ai.AiAdviceUiState
+import com.example.backup.DriveBackupStatus
+import com.example.data.SavingsGoal
 import com.example.model.BudgetProgressItem
 import com.example.model.CurrencyUnit
 import com.example.model.FinanceAccount
@@ -44,6 +47,7 @@ import com.example.ui.screens.VisualPieReportScreen
 import com.example.ui.theme.AppThemePalette
 import com.example.ui.theme.CornerStyle
 import com.example.ui.theme.ThemeMode
+import com.example.update.AppUpdateInfo
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
 import com.example.viewmodel.FilterState
@@ -199,9 +203,27 @@ fun FinoraNavHost(
     language: AppLanguage,
     hideBalances: Boolean,
     hasNotificationPermission: Boolean,
+    aiAdviceState: AiAdviceUiState,
+    savingsGoals: List<SavingsGoal>,
+    driveStatus: DriveBackupStatus,
+    isDriveBusy: Boolean,
+    isCheckingUpdate: Boolean,
+    availableUpdate: AppUpdateInfo?,
     onRequestNotificationPermission: () -> Unit,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
+    onJumpToCurrentMonth: () -> Unit,
+    onRefreshAiAdvice: () -> Unit,
+    onOpenAskAiSheet: () -> Unit,
+    onPromptSignInForAi: () -> Unit,
+    onAddSavingsGoal: () -> Unit,
+    onContributeSavingsGoal: (SavingsGoal) -> Unit,
+    onDeleteSavingsGoal: (SavingsGoal) -> Unit,
+    onToggleMidnightAutoBackup: (Boolean) -> Unit,
+    onBackupNowToDrive: () -> Unit,
+    onRestoreFromDrive: () -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onDownloadUpdateInBrowser: (AppUpdateInfo) -> Unit,
     onQuickAddTransaction: (TransactionType) -> Unit,
     onOpenTransfer: () -> Unit,
     onTransactionClick: (FinanceTransaction) -> Unit,
@@ -240,8 +262,19 @@ fun FinoraNavHost(
         composable(route = FinoraRoutes.ROUTE_DASHBOARD) {
             DashboardScreen(
                 state = state,
+                isGuestMode = isGuestMode,
+                userEmail = userEmail,
+                aiAdviceState = aiAdviceState,
+                savingsGoals = savingsGoals,
                 onPreviousMonth = onPreviousMonth,
                 onNextMonth = onNextMonth,
+                onJumpToCurrentMonth = onJumpToCurrentMonth,
+                onRefreshAiAdvice = onRefreshAiAdvice,
+                onOpenAskAiSheet = onOpenAskAiSheet,
+                onPromptSignInForAi = onPromptSignInForAi,
+                onAddSavingsGoal = onAddSavingsGoal,
+                onContributeSavingsGoal = onContributeSavingsGoal,
+                onDeleteSavingsGoal = onDeleteSavingsGoal,
                 onQuickAddTransaction = onQuickAddTransaction,
                 onOpenTransfer = onOpenTransfer,
                 onTransactionClick = onTransactionClick,
@@ -269,6 +302,7 @@ fun FinoraNavHost(
                 filterState = filterState,
                 onPreviousMonth = onPreviousMonth,
                 onNextMonth = onNextMonth,
+                onJumpToCurrentMonth = onJumpToCurrentMonth,
                 onSearchQueryChange = onSearchQueryChange,
                 onTypeFilterChange = onTypeFilterChange,
                 onCategoryFilterChange = onCategoryFilterChange,
@@ -284,12 +318,14 @@ fun FinoraNavHost(
                 state = state,
                 onPreviousMonth = onPreviousMonth,
                 onNextMonth = onNextMonth,
+                onJumpToCurrentMonth = onJumpToCurrentMonth,
                 onOpenVisualPieReport = {
                     navController.openVisualPieReport()
                 },
                 onExportCsvClick = onExportCsvClick,
                 onShareReport = onShareReport,
-                onAddTransactionClick = { onQuickAddTransaction(TransactionType.EXPENSE) }
+                onAddTransactionClick = { onQuickAddTransaction(TransactionType.EXPENSE) },
+                onTransactionClick = onTransactionClick
             )
         }
 
@@ -304,9 +340,14 @@ fun FinoraNavHost(
                 language = language,
                 hideBalances = hideBalances,
                 hasNotificationPermission = hasNotificationPermission,
+                driveStatus = driveStatus,
+                isDriveBusy = isDriveBusy,
+                isCheckingUpdate = isCheckingUpdate,
+                availableUpdate = availableUpdate,
                 onRequestNotificationPermission = onRequestNotificationPermission,
                 onPreviousMonth = onPreviousMonth,
                 onNextMonth = onNextMonth,
+                onJumpToCurrentMonth = onJumpToCurrentMonth,
                 onOpenOverallBudgetEditor = onOpenOverallBudgetEditor,
                 onAddBudget = onAddBudget,
                 onEditBudget = onEditBudget,
@@ -319,6 +360,11 @@ fun FinoraNavHost(
                 onThemePaletteSelected = onThemePaletteSelected,
                 onCornerStyleSelected = onCornerStyleSelected,
                 onHideBalancesChanged = onHideBalancesChanged,
+                onToggleMidnightAutoBackup = onToggleMidnightAutoBackup,
+                onBackupNowToDrive = onBackupNowToDrive,
+                onRestoreFromDrive = onRestoreFromDrive,
+                onCheckForUpdates = onCheckForUpdates,
+                onDownloadUpdateInBrowser = onDownloadUpdateInBrowser,
                 onExportCsvClick = onExportCsvClick,
                 onSignOutClick = onSignOutClick
             )
@@ -336,6 +382,7 @@ fun FinoraNavHost(
                 onBack = { navController.popBackStack() },
                 onPreviousMonth = onPreviousMonth,
                 onNextMonth = onNextMonth,
+                onJumpToCurrentMonth = onJumpToCurrentMonth,
                 onShareReport = onShareReport,
                 onTransactionClick = onTransactionClick,
                 onAddExpenseClick = { onQuickAddTransaction(TransactionType.EXPENSE) }

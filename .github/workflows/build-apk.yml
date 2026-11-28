@@ -1,14 +1,24 @@
-name: Build Android APK
+name: Build & Release Finora APKs
 
 on:
   push:
     branches:
       - "**"
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - ".github/workflows/build-apk.yml"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
-  build-apk:
-    name: Build Debug APK
+  build-and-release:
+    name: Build Split & Universal APKs
     runs-on: ubuntu-latest
 
     steps:
@@ -80,14 +90,75 @@ jobs:
         with:
           gradle-version: 9.3.1
 
-      - name: Build Debug APK
-        run: gradle :app:assembleDebug --no-daemon
+      - name: Build ABI-Split & Universal APKs
+        run: gradle :app:assembleDebug -PenableAbiSplits=true --no-daemon
 
-      - name: Upload APK artifact
+      - name: Package versioned ABI APKs
+        id: pkg
+        run: |
+          VERSION_NAME=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/' || true)
+          VERSION_CODE=$(grep -m1 'versionCode' app/build.gradle.kts | sed -E 's/[^0-9]*([0-9]+).*/\1/' || true)
+          [ -z "$VERSION_NAME" ] && VERSION_NAME="1.0"
+          [ -z "$VERSION_CODE" ] && VERSION_CODE="1"
+
+          mkdir -p release-apks
+          APK_DIR="app/build/outputs/apk/debug"
+          ls -la "$APK_DIR"
+
+          ARM64_SRC=$(find "$APK_DIR" -maxdepth 1 -name '*arm64-v8a*.apk' | head -n 1 || true)
+          ARMV7_SRC=$(find "$APK_DIR" -maxdepth 1 -name '*armeabi-v7a*.apk' | head -n 1 || true)
+          UNIV_SRC=$(find "$APK_DIR" -maxdepth 1 -name '*universal*.apk' | head -n 1 || true)
+
+          [ -n "$ARM64_SRC" ] && cp "$ARM64_SRC" "release-apks/Finora-v${VERSION_NAME}-arm64-v8a.apk"
+          [ -n "$ARMV7_SRC" ] && cp "$ARMV7_SRC" "release-apks/Finora-v${VERSION_NAME}-armeabi-v7a.apk"
+          [ -n "$UNIV_SRC" ] && cp "$UNIV_SRC" "release-apks/Finora-v${VERSION_NAME}-universal.apk"
+
+          if [ ! -f "release-apks/Finora-v${VERSION_NAME}-universal.apk" ] && [ -f "$APK_DIR/app-debug.apk" ]; then
+            cp "$APK_DIR/app-debug.apk" "release-apks/Finora-v${VERSION_NAME}-universal.apk"
+          fi
+
+          ls -lh release-apks/
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=v${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APKs to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ steps.pkg.outputs.tag_name }}
+          VERSION_NAME: ${{ steps.pkg.outputs.version_name }}
+          VERSION_CODE: ${{ steps.pkg.outputs.version_code }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          FIRST_LINE_MSG=$(printf '%s' "$COMMIT_MSG" | head -n 1)
+          RELEASE_NOTES="## Finora v${VERSION_NAME} (Build ${VERSION_CODE})
+
+          **Latest commit:** \`${GITHUB_SHA::7}\` — ${FIRST_LINE_MSG:-Manual build}
+
+          ### Downloads by CPU Architecture
+          - **arm64-v8a** — Recommended for modern 64-bit Android devices (smallest size)
+          - **armeabi-v7a** — For older 32-bit ARM Android devices
+          - **universal** — Works on all Android devices
+
+          > Inside Finora, the built-in update checker automatically detects your phone's CPU and offers the exact matching APK for direct browser download."
+
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            echo "Updating existing release $TAG_NAME..."
+            gh release upload "$TAG_NAME" release-apks/*.apk --clobber
+            gh release edit "$TAG_NAME" --title "Finora v${VERSION_NAME}" --notes "$RELEASE_NOTES"
+          else
+            echo "Creating new release $TAG_NAME..."
+            gh release create "$TAG_NAME" release-apks/*.apk \
+              --title "Finora v${VERSION_NAME}" \
+              --notes "$RELEASE_NOTES" \
+              --target "$GITHUB_SHA"
+          fi
+
+      - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Finora-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Finora-v${{ steps.pkg.outputs.version_name }}-apks
+          path: release-apks/*.apk
           retention-days: 30
           if-no-files-found: error
 
@@ -96,31 +167,31 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           COMMIT_MSG: ${{ github.event.head_commit.message }}
+          VERSION_NAME: ${{ steps.pkg.outputs.version_name }}
+          VERSION_CODE: ${{ steps.pkg.outputs.version_code }}
+          TAG_NAME: ${{ steps.pkg.outputs.tag_name }}
         run: |
           if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
             echo "::warning::TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID secret is not set. Skipping Telegram upload."
             exit 0
           fi
 
-          APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
-          if [ ! -f "$APK_SRC" ]; then
-            echo "::error::APK file not found at $APK_SRC"
+          APK_OUT="release-apks/Finora-v${VERSION_NAME}-universal.apk"
+          if [ ! -f "$APK_OUT" ]; then
+            APK_OUT=$(find release-apks -maxdepth 1 -name '*.apk' | head -n 1 || true)
+          fi
+          if [ -z "$APK_OUT" ] || [ ! -f "$APK_OUT" ]; then
+            echo "::error::No APK file found in release-apks/"
             exit 1
           fi
 
-          VERSION_NAME=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/' || true)
-          VERSION_CODE=$(grep -m1 'versionCode' app/build.gradle.kts | sed -E 's/[^0-9]*([0-9]+).*/\1/' || true)
           SHORT_SHA="${GITHUB_SHA::7}"
-          [ -z "$VERSION_NAME" ] && VERSION_NAME="debug"
-          [ -z "$VERSION_CODE" ] && VERSION_CODE="0"
-
-          APK_OUT="Finora-v${VERSION_NAME}.apk"
-          cp "$APK_SRC" "$APK_OUT"
-
           FIRST_LINE_MSG=$(printf '%s' "$COMMIT_MSG" | head -n 1 | cut -c1-120)
+          RELEASE_URL="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG_NAME}"
           CAPTION="🚀 Finora v${VERSION_NAME} (Build ${VERSION_CODE})
           📦 پکیج: ir.ishantia.finora
           🔖 کامیت: ${SHORT_SHA} (${GITHUB_REF_NAME})
+          📥 ریلیز (arm64 / armv7 / universal): ${RELEASE_URL}
           📝 ${FIRST_LINE_MSG:-Manual build}"
 
           RESPONSE=$(curl -sS \

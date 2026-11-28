@@ -55,12 +55,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.backup.DriveBackupStatus
 import com.example.model.AccountWithBalance
 import com.example.model.BudgetAlertSeverity
 import com.example.model.BudgetProgressItem
 import com.example.model.CurrencyUnit
 import com.example.model.FinanceAccount
 import com.example.ui.components.BudgetAlertBannerCard
+import com.example.ui.components.DriveBackupAndUpdatesSection
 import com.example.ui.components.JalaliMonthSelector
 import com.example.ui.components.OverallBudgetGoalCard
 import com.example.ui.components.parseHexColor
@@ -68,6 +70,7 @@ import com.example.ui.theme.AppThemePalette
 import com.example.ui.theme.CornerStyle
 import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.ThemeMode
+import com.example.update.AppUpdateInfo
 import com.example.util.AppLanguage
 import com.example.util.LocalAppLanguage
 import com.example.util.LocalAppStrings
@@ -91,9 +94,14 @@ fun BudgetsAccountsScreen(
     language: AppLanguage,
     hideBalances: Boolean,
     hasNotificationPermission: Boolean,
+    driveStatus: DriveBackupStatus,
+    isDriveBusy: Boolean,
+    isCheckingUpdate: Boolean,
+    availableUpdate: AppUpdateInfo?,
     onRequestNotificationPermission: () -> Unit,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
+    onJumpToCurrentMonth: () -> Unit,
     onOpenOverallBudgetEditor: () -> Unit,
     onAddBudget: () -> Unit,
     onEditBudget: (BudgetProgressItem) -> Unit,
@@ -106,6 +114,11 @@ fun BudgetsAccountsScreen(
     onThemePaletteSelected: (AppThemePalette) -> Unit,
     onCornerStyleSelected: (CornerStyle) -> Unit,
     onHideBalancesChanged: (Boolean) -> Unit,
+    onToggleMidnightAutoBackup: (Boolean) -> Unit,
+    onBackupNowToDrive: () -> Unit,
+    onRestoreFromDrive: () -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onDownloadUpdateInBrowser: (AppUpdateInfo) -> Unit,
     onExportCsvClick: () -> Unit,
     onSignOutClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -135,7 +148,8 @@ fun BudgetsAccountsScreen(
                 JalaliMonthSelector(
                     yearMonth = state.selectedYearMonth,
                     onPreviousMonth = onPreviousMonth,
-                    onNextMonth = onNextMonth
+                    onNextMonth = onNextMonth,
+                    onJumpToCurrentMonth = onJumpToCurrentMonth
                 )
             }
 
@@ -646,6 +660,21 @@ fun BudgetsAccountsScreen(
                         }
                     }
                 }
+            }
+
+            // Google Drive Automatic Midnight Backup & CPU-Matched App Updates
+            item {
+                DriveBackupAndUpdatesSection(
+                    driveStatus = driveStatus,
+                    isDriveBusy = isDriveBusy,
+                    isCheckingUpdate = isCheckingUpdate,
+                    availableUpdate = availableUpdate,
+                    onToggleMidnightAutoBackup = onToggleMidnightAutoBackup,
+                    onBackupNowToDrive = onBackupNowToDrive,
+                    onRestoreFromDrive = onRestoreFromDrive,
+                    onCheckForUpdates = onCheckForUpdates,
+                    onDownloadUpdateInBrowser = onDownloadUpdateInBrowser
+                )
             }
         }
     }

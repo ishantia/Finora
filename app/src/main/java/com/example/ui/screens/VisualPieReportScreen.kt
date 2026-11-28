@@ -69,6 +69,7 @@ fun VisualPieReportScreen(
     onBack: () -> Unit,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
+    onJumpToCurrentMonth: () -> Unit,
     onShareReport: () -> Unit,
     onTransactionClick: (FinanceTransaction) -> Unit,
     onAddExpenseClick: () -> Unit,
@@ -168,7 +169,8 @@ fun VisualPieReportScreen(
                 JalaliMonthSelector(
                     yearMonth = state.selectedYearMonth,
                     onPreviousMonth = onPreviousMonth,
-                    onNextMonth = onNextMonth
+                    onNextMonth = onNextMonth,
+                    onJumpToCurrentMonth = onJumpToCurrentMonth
                 )
             }
 

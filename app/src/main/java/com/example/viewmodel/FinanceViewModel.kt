@@ -498,6 +498,10 @@ class FinanceViewModel(
         _selectedYearMonth.value = PersianCalendarUtils.shiftYearMonth(_selectedYearMonth.value, 1)
     }
 
+    fun goToCurrentMonth() {
+        _selectedYearMonth.value = PersianCalendarUtils.currentYearMonthKey()
+    }
+
     fun selectMonth(yearMonth: String) {
         _selectedYearMonth.value = yearMonth
     }

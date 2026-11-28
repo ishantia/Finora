@@ -1,6 +1,7 @@
 package com.example
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -8,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -81,11 +83,18 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.ai.AiAdviceUiState
+import com.example.ai.AiFinancialAdvisor
+import com.example.ai.configureAppCheck
 import com.example.auth.isFirebaseConfigured
 import com.example.auth.signOutUser
+import com.example.backup.DriveAuthState
+import com.example.backup.GoogleDriveBackupManager
 import com.example.data.FinanceDataSource
 import com.example.data.FinanceRepository
 import com.example.data.LocalGuestFinanceRepository
+import com.example.data.SavingsGoal
+import com.example.data.SavingsGoalsStore
 import com.example.model.BudgetAlertItem
 import com.example.model.BudgetAlertSeverity
 import com.example.model.BudgetProgressItem
@@ -98,9 +107,13 @@ import com.example.navigation.FinoraRoutes
 import com.example.navigation.MainTab
 import com.example.navigation.navigateToFinoraTab
 import com.example.ui.components.AccountEditorSheet
+import com.example.ui.components.AppUpdateAvailableDialog
+import com.example.ui.components.AskAiAdvisorSheet
 import com.example.ui.components.BudgetEditorSheet
 import com.example.ui.components.CsvExportSheet
 import com.example.ui.components.OverallBudgetEditorSheet
+import com.example.ui.components.SavingsGoalDepositDialog
+import com.example.ui.components.SavingsGoalEditorSheet
 import com.example.ui.components.TransactionEditorSheet
 import com.example.ui.components.TransferMoneySheet
 import com.example.ui.screens.AuthScreen
@@ -109,6 +122,8 @@ import com.example.ui.theme.CornerStyle
 import com.example.ui.theme.FinoraTheme
 import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.ThemeMode
+import com.example.update.AppUpdateInfo
+import com.example.update.AppUpdateManager
 import com.example.util.AppCustomizationState
 import com.example.util.AppLanguage
 import com.example.util.AppPreferences
@@ -123,13 +138,17 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private enum class RootSessionState { AUTH, GOOGLE_USER, GUEST }
+private enum class PendingDriveAction { NONE, BACKUP_NOW, RESTORE, ENABLE_AUTO_BACKUP }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // STEP 1: Configure Firebase App Check BEFORE setContent, ViewModels, or any Firebase call
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
         val appPreferences = AppPreferences(applicationContext)
         setContent {
@@ -311,6 +330,15 @@ private fun AuthenticatedFinanceApp(
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val strings = LocalAppStrings.current
 
+    val dataSourceForSession: FinanceDataSource = remember(currentUserId, isGuestMode) {
+        if (isGuestMode) {
+            LocalGuestFinanceRepository(context.applicationContext)
+        } else {
+            val databaseId = context.applicationContext.getString(R.string.firestore_database_id)
+            FinanceRepository(FirebaseFirestore.getInstance(databaseId))
+        }
+    }
+
     val viewModel: FinanceViewModel = viewModel(
         key = if (isGuestMode) "guest_${LocalGuestFinanceRepository.GUEST_UID}" else currentUserId,
         factory = viewModelFactory {
@@ -318,15 +346,8 @@ private fun AuthenticatedFinanceApp(
                 val app = checkNotNull(this[APPLICATION_KEY]) {
                     "APPLICATION_KEY missing from CreationExtras"
                 }
-                val dataSource: FinanceDataSource = if (isGuestMode) {
-                    LocalGuestFinanceRepository(app)
-                } else {
-                    val databaseId = app.getString(R.string.firestore_database_id)
-                    val db = FirebaseFirestore.getInstance(databaseId)
-                    FinanceRepository(db)
-                }
                 FinanceViewModel(
-                    repository = dataSource,
+                    repository = dataSourceForSession,
                     alertPreferences = BudgetAlertPreferences(app),
                     appPreferences = AppPreferences(app),
                     currentUserId = currentUserId,
@@ -363,8 +384,177 @@ private fun AuthenticatedFinanceApp(
         }
     }
 
+    // Savings Goals Store
+    val savingsGoalsStore = remember(context) { SavingsGoalsStore(context) }
+    var savingsGoals by remember(currentUserId) {
+        mutableStateOf(savingsGoalsStore.loadGoals(currentUserId))
+    }
+    var showSavingsGoalSheet by remember { mutableStateOf(false) }
+    var depositTargetGoal by remember { mutableStateOf<SavingsGoal?>(null) }
+
+    // AI Financial Advisor (Firebase AI Logic — signed-in account only)
+    val aiAdvisor = remember(context) { AiFinancialAdvisor(context) }
+    var aiAdviceState by remember(currentUserId, customization.language) {
+        val cached = if (!isGuestMode) {
+            aiAdvisor.getCachedDailyAdvice(currentUserId, customization.language)
+        } else null
+        mutableStateOf<AiAdviceUiState>(
+            if (cached != null) AiAdviceUiState.Ready(cached) else AiAdviceUiState.Idle
+        )
+    }
+    var showAskAiSheet by remember { mutableStateOf(false) }
+    var isAiStreaming by remember { mutableStateOf(false) }
+    var aiStreamAnswer by remember { mutableStateOf("") }
+    var aiStreamError by remember { mutableStateOf<String?>(null) }
+
+    // Google Drive Automatic Midnight Backup
+    var driveStatus by remember { mutableStateOf(GoogleDriveBackupManager.loadStatus(context)) }
+    var isDriveBusy by remember { mutableStateOf(false) }
+    var pendingDriveAction by remember { mutableStateOf(PendingDriveAction.NONE) }
+
+    val executeDriveActionWithToken: (String, PendingDriveAction) -> Unit = { accessToken, action ->
+        val readyState = uiState as? FinanceUiState.Ready
+        scope.launch {
+            isDriveBusy = true
+            when (action) {
+                PendingDriveAction.BACKUP_NOW -> {
+                    if (readyState != null) {
+                        val json = GoogleDriveBackupManager.buildBackupJson(context, currentUserId, readyState)
+                        GoogleDriveBackupManager.uploadBackupToDrive(context, accessToken, json)
+                            .onSuccess {
+                                viewModel.showFeedback(
+                                    if (customization.language == AppLanguage.EN) {
+                                        "Backup uploaded to Google Drive successfully"
+                                    } else {
+                                        "بکاپ اطلاعات با موفقیت در گوگل درایو ذخیره شد"
+                                    }
+                                )
+                            }
+                            .onFailure { err ->
+                                viewModel.showFeedback(err.localizedMessage ?: "خطا در آپلود بکاپ گوگل درایو")
+                            }
+                    }
+                }
+                PendingDriveAction.RESTORE -> {
+                    GoogleDriveBackupManager.downloadAndRestoreLatestBackup(
+                        context = context,
+                        accessToken = accessToken,
+                        userId = currentUserId,
+                        dataSource = dataSourceForSession
+                    ).onSuccess { summary ->
+                        savingsGoals = savingsGoalsStore.loadGoals(currentUserId)
+                        viewModel.showFeedback(
+                            if (customization.language == AppLanguage.EN) {
+                                "Restored ${summary.transactionsRestored} transactions & ${summary.accountsRestored} accounts"
+                            } else {
+                                "بازیابی انجام شد: ${summary.transactionsRestored} تراکنش و ${summary.accountsRestored} حساب"
+                            }
+                        )
+                    }.onFailure { err ->
+                        viewModel.showFeedback(err.localizedMessage ?: "خطا در بازیابی از گوگل درایو")
+                    }
+                }
+                PendingDriveAction.ENABLE_AUTO_BACKUP -> {
+                    GoogleDriveBackupManager.setAutoBackupEnabled(context, true)
+                    if (readyState != null) {
+                        GoogleDriveBackupManager.cacheLocalSnapshot(context, currentUserId, readyState)
+                    }
+                    viewModel.showFeedback(
+                        if (customization.language == AppLanguage.EN) {
+                            "Daily automatic midnight Google Drive backup enabled (00:15)"
+                        } else {
+                            "بکاپ خودکار روزانه در گوگل درایو (ساعت ۰۰:۱۵ بامداد) فعال شد"
+                        }
+                    )
+                }
+                PendingDriveAction.NONE -> Unit
+            }
+            driveStatus = GoogleDriveBackupManager.loadStatus(context)
+            isDriveBusy = false
+            pendingDriveAction = PendingDriveAction.NONE
+        }
+    }
+
+    val driveConsentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val action = pendingDriveAction
+        if (result.resultCode == Activity.RESULT_OK) {
+            GoogleDriveBackupManager.extractTokenFromConsentResult(context, result.data)
+                .onSuccess { token ->
+                    executeDriveActionWithToken(token, action)
+                }
+                .onFailure { err ->
+                    isDriveBusy = false
+                    pendingDriveAction = PendingDriveAction.NONE
+                    viewModel.showFeedback(err.localizedMessage ?: "تأیید دسترسی گوگل درایو ناموفق بود")
+                }
+        } else {
+            isDriveBusy = false
+            pendingDriveAction = PendingDriveAction.NONE
+            viewModel.showFeedback(
+                if (customization.language == AppLanguage.EN) {
+                    "Google Drive authorization was cancelled"
+                } else {
+                    "دسترسی به گوگل درایو لغو شد"
+                }
+            )
+        }
+    }
+
+    val triggerDriveAction: (PendingDriveAction) -> Unit = { action ->
+        scope.launch {
+            isDriveBusy = true
+            pendingDriveAction = action
+            when (val authState = GoogleDriveBackupManager.requestDriveAuthorization(context)) {
+                is DriveAuthState.Authorized -> {
+                    executeDriveActionWithToken(authState.accessToken, action)
+                }
+                is DriveAuthState.NeedsUserConsent -> {
+                    try {
+                        driveConsentLauncher.launch(
+                            IntentSenderRequest.Builder(authState.pendingIntent.intentSender).build()
+                        )
+                    } catch (e: Exception) {
+                        isDriveBusy = false
+                        pendingDriveAction = PendingDriveAction.NONE
+                        viewModel.showFeedback(e.localizedMessage ?: "خطا در باز کردن صفحه تأیید گوگل درایو")
+                    }
+                }
+                is DriveAuthState.Failed -> {
+                    isDriveBusy = false
+                    pendingDriveAction = PendingDriveAction.NONE
+                    viewModel.showFeedback(authState.message)
+                }
+            }
+        }
+    }
+
+    // App Update Checker (GitHub Releases with CPU ABI matching)
+    var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+
     LaunchedEffect(Unit) {
         BudgetAlertNotifier.ensureChannel(context)
+        AppUpdateManager.ensureUpdateChannel(context)
+        if (driveStatus.autoBackupEnabled) {
+            GoogleDriveBackupManager.scheduleMidnightBackup(context)
+        }
+        // Silently check GitHub Releases for newer version and notify if found
+        AppUpdateManager.checkForUpdates(context, notifyIfAvailable = true)
+            .onSuccess { info ->
+                availableUpdate = info
+                if (info.isUpdateAvailable) {
+                    showUpdateDialog = true
+                }
+            }
+    }
+
+    // Keep local snapshot fresh for the midnight Drive backup worker
+    LaunchedEffect(uiState, savingsGoals) {
+        val ready = uiState as? FinanceUiState.Ready ?: return@LaunchedEffect
+        GoogleDriveBackupManager.cacheLocalSnapshot(context, currentUserId, ready)
     }
 
     // Modal Sheet & Alert states
@@ -575,6 +765,31 @@ private fun AuthenticatedFinanceApp(
                                 )
                             }
 
+                            val requestDailyAiAdvice: (Boolean) -> Unit = { forceRefresh ->
+                                if (!isGuestMode) {
+                                    scope.launch {
+                                        aiAdviceState = AiAdviceUiState.Loading
+                                        aiAdvisor.fetchDailyAdvice(
+                                            userId = currentUserId,
+                                            state = state,
+                                            language = customization.language,
+                                            forceRefresh = forceRefresh
+                                        ).onSuccess { advice ->
+                                            aiAdviceState = AiAdviceUiState.Ready(advice)
+                                        }.onFailure { err ->
+                                            aiAdviceState = AiAdviceUiState.Error(
+                                                err.localizedMessage
+                                                    ?: if (customization.language == AppLanguage.EN) {
+                                                        "Could not reach Finora AI right now."
+                                                    } else {
+                                                        "در حال حاضر امکان دریافت توصیه از هوش مصنوعی وجود ندارد."
+                                                    }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
                             FinoraNavHost(
                                 navController = navController,
                                 state = state,
@@ -587,9 +802,78 @@ private fun AuthenticatedFinanceApp(
                                 language = customization.language,
                                 hideBalances = customization.hideBalances,
                                 hasNotificationPermission = hasNotificationPermission,
+                                aiAdviceState = aiAdviceState,
+                                savingsGoals = savingsGoals,
+                                driveStatus = driveStatus,
+                                isDriveBusy = isDriveBusy,
+                                isCheckingUpdate = isCheckingUpdate,
+                                availableUpdate = availableUpdate,
                                 onRequestNotificationPermission = requestNotificationPermission,
                                 onPreviousMonth = viewModel::goToPreviousMonth,
                                 onNextMonth = viewModel::goToNextMonth,
+                                onJumpToCurrentMonth = viewModel::goToCurrentMonth,
+                                onRefreshAiAdvice = { requestDailyAiAdvice(true) },
+                                onOpenAskAiSheet = {
+                                    aiStreamError = null
+                                    showAskAiSheet = true
+                                },
+                                onPromptSignInForAi = {
+                                    if (isGuestMode) onExitGuestMode()
+                                },
+                                onAddSavingsGoal = { showSavingsGoalSheet = true },
+                                onContributeSavingsGoal = { goal -> depositTargetGoal = goal },
+                                onDeleteSavingsGoal = { goal ->
+                                    savingsGoals = savingsGoalsStore.deleteGoal(currentUserId, goal.id)
+                                    viewModel.showFeedback(
+                                        if (customization.language == AppLanguage.EN) "Savings goal deleted" else "هدف پس‌انداز حذف شد"
+                                    )
+                                },
+                                onToggleMidnightAutoBackup = { enabled ->
+                                    if (enabled) {
+                                        triggerDriveAction(PendingDriveAction.ENABLE_AUTO_BACKUP)
+                                    } else {
+                                        GoogleDriveBackupManager.setAutoBackupEnabled(context, false)
+                                        driveStatus = GoogleDriveBackupManager.loadStatus(context)
+                                        viewModel.showFeedback(
+                                            if (customization.language == AppLanguage.EN) {
+                                                "Automatic midnight Drive backup disabled"
+                                            } else {
+                                                "بکاپ خودکار بامداد غیرفعال شد"
+                                            }
+                                        )
+                                    }
+                                },
+                                onBackupNowToDrive = { triggerDriveAction(PendingDriveAction.BACKUP_NOW) },
+                                onRestoreFromDrive = { triggerDriveAction(PendingDriveAction.RESTORE) },
+                                onCheckForUpdates = {
+                                    scope.launch {
+                                        isCheckingUpdate = true
+                                        AppUpdateManager.checkForUpdates(context, notifyIfAvailable = true)
+                                            .onSuccess { info ->
+                                                availableUpdate = info
+                                                if (info.isUpdateAvailable) {
+                                                    showUpdateDialog = true
+                                                } else {
+                                                    viewModel.showFeedback(
+                                                        if (customization.language == AppLanguage.EN) {
+                                                            "You're on the latest version (v${info.currentVersion})"
+                                                        } else {
+                                                            "شما آخرین نسخه فینورا (${info.currentVersion}) را دارید"
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                            .onFailure { err ->
+                                                viewModel.showFeedback(
+                                                    err.localizedMessage ?: "خطا در بررسی نسخه جدید"
+                                                )
+                                            }
+                                        isCheckingUpdate = false
+                                    }
+                                },
+                                onDownloadUpdateInBrowser = { info ->
+                                    AppUpdateManager.openDownloadInBrowser(context, info.downloadUrl)
+                                },
                                 onQuickAddTransaction = { type ->
                                     editingTransaction = null
                                     initialTxType = type
@@ -827,6 +1111,89 @@ private fun AuthenticatedFinanceApp(
                                         }
                                     },
                                     modifier = Modifier.testTag("budget_alert_dialog")
+                                )
+                            }
+
+                            if (showAskAiSheet) {
+                                AskAiAdvisorSheet(
+                                    isStreaming = isAiStreaming,
+                                    answerText = aiStreamAnswer,
+                                    errorMessage = aiStreamError,
+                                    onAskQuestion = { question ->
+                                        scope.launch {
+                                            isAiStreaming = true
+                                            aiStreamAnswer = ""
+                                            aiStreamError = null
+                                            try {
+                                                aiAdvisor.askFinancialQuestionStream(
+                                                    question = question,
+                                                    state = state,
+                                                    language = customization.language
+                                                ).collect { chunk ->
+                                                    aiStreamAnswer += chunk
+                                                }
+                                            } catch (ce: CancellationException) {
+                                                throw ce
+                                            } catch (e: Exception) {
+                                                aiStreamError = e.localizedMessage
+                                                    ?: if (customization.language == AppLanguage.EN) {
+                                                        "AI request failed. Please try again."
+                                                    } else {
+                                                        "پاسخ‌دهی هوش مصنوعی با خطا مواجه شد. لطفاً دوباره تلاش کنید."
+                                                    }
+                                            } finally {
+                                                isAiStreaming = false
+                                            }
+                                        }
+                                    },
+                                    onDismiss = { showAskAiSheet = false }
+                                )
+                            }
+
+                            if (showSavingsGoalSheet) {
+                                SavingsGoalEditorSheet(
+                                    currency = state.currency,
+                                    onSave = { title, target, initialSaved, targetDate ->
+                                        val newGoal = SavingsGoal(
+                                            title = title,
+                                            targetAmount = target,
+                                            savedAmount = initialSaved,
+                                            targetDateLabel = targetDate
+                                        )
+                                        savingsGoals = savingsGoalsStore.upsertGoal(currentUserId, newGoal)
+                                        showSavingsGoalSheet = false
+                                        viewModel.showFeedback(
+                                            if (customization.language == AppLanguage.EN) "Savings goal created" else "هدف پس‌انداز جدید ثبت شد"
+                                        )
+                                    },
+                                    onDismiss = { showSavingsGoalSheet = false }
+                                )
+                            }
+
+                            depositTargetGoal?.let { goal ->
+                                SavingsGoalDepositDialog(
+                                    goal = goal,
+                                    currency = state.currency,
+                                    onConfirmDeposit = { delta ->
+                                        savingsGoals = savingsGoalsStore.addContribution(currentUserId, goal.id, delta)
+                                        depositTargetGoal = null
+                                        viewModel.showFeedback(
+                                            if (customization.language == AppLanguage.EN) "Deposit added to ${goal.title}" else "واریز به هدف «${goal.title}» ثبت شد"
+                                        )
+                                    },
+                                    onDismiss = { depositTargetGoal = null }
+                                )
+                            }
+
+                            val updateInfo = availableUpdate
+                            if (showUpdateDialog && updateInfo != null && updateInfo.isUpdateAvailable) {
+                                AppUpdateAvailableDialog(
+                                    updateInfo = updateInfo,
+                                    onDownloadInBrowser = {
+                                        showUpdateDialog = false
+                                        AppUpdateManager.openDownloadInBrowser(context, updateInfo.downloadUrl)
+                                    },
+                                    onDismiss = { showUpdateDialog = false }
                                 )
                             }
                         }

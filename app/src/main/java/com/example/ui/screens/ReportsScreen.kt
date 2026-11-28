@@ -51,11 +51,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.SavingsGoalsStore
+import com.example.model.FinanceTransaction
 import com.example.model.TransactionType
 import com.example.ui.components.AnimatedCategoryDonutChart
 import com.example.ui.components.DailySpendingTrendChart
 import com.example.ui.components.EmptyLedgerCard
+import com.example.ui.components.FinancialHealthScoreCard
 import com.example.ui.components.JalaliMonthSelector
+import com.example.ui.components.RecurringBillsSummaryCard
 import com.example.ui.components.SixMonthIncomeExpenseBarChart
 import com.example.ui.theme.LocalFinanceColors
 import com.example.util.PersianCalendarUtils
@@ -66,10 +70,12 @@ fun ReportsScreen(
     state: FinanceUiState.Ready,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
+    onJumpToCurrentMonth: () -> Unit,
     onOpenVisualPieReport: () -> Unit,
     onExportCsvClick: () -> Unit,
     onShareReport: () -> Unit,
     onAddTransactionClick: () -> Unit,
+    onTransactionClick: (FinanceTransaction) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var breakdownType by remember { mutableStateOf(TransactionType.EXPENSE) }
@@ -142,8 +148,17 @@ fun ReportsScreen(
                 JalaliMonthSelector(
                     yearMonth = state.selectedYearMonth,
                     onPreviousMonth = onPreviousMonth,
-                    onNextMonth = onNextMonth
+                    onNextMonth = onNextMonth,
+                    onJumpToCurrentMonth = onJumpToCurrentMonth
                 )
+            }
+
+            // Financial Health Score Card
+            item {
+                val healthMetrics = remember(state) {
+                    SavingsGoalsStore.computeFinancialHealth(state)
+                }
+                FinancialHealthScoreCard(metrics = healthMetrics)
             }
 
             // Dedicated Visual Pie Chart Report Banner
@@ -374,6 +389,14 @@ fun ReportsScreen(
                         )
                     }
                 }
+            }
+
+            item {
+                RecurringBillsSummaryCard(
+                    allTransactions = state.allTransactions,
+                    currency = state.currency,
+                    onTransactionClick = onTransactionClick
+                )
             }
         }
     }
