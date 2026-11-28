@@ -42,22 +42,35 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
     override fun observeTransactions(userId: String): Flow<List<FinanceTransaction>> = _transactions.asStateFlow()
     override fun observeBudgets(userId: String): Flow<List<CategoryBudget>> = _budgets.asStateFlow()
 
-    override suspend fun ensureInitialUserSetup(userId: String, displayName: String): Result<Unit> =
+    override suspend fun ensureInitialUserSetup(
+        userId: String,
+        displayName: String,
+        initialCurrency: CurrencyUnit,
+        forceUpdateCurrency: Boolean
+    ): Result<Unit> =
         mutex.withLock {
             try {
                 val now = Timestamp.now()
-                if (_profile.value == null) {
+                val existingProfile = _profile.value
+                if (existingProfile == null) {
                     val created = UserProfile(
                         id = GUEST_UID,
                         userId = GUEST_UID,
                         displayName = displayName.ifBlank { "کاربر مهمان" },
-                        currency = CurrencyUnit.TOMAN.raw,
+                        currency = initialCurrency.raw,
                         monthlySavingsGoal = 0L,
                         createdAt = now,
                         updatedAt = now
                     )
                     _profile.value = created
                     persistProfile(created)
+                } else if (forceUpdateCurrency && existingProfile.currency != initialCurrency.raw) {
+                    val updated = existingProfile.copy(
+                        currency = initialCurrency.raw,
+                        updatedAt = now
+                    )
+                    _profile.value = updated
+                    persistProfile(updated)
                 }
                 if (_accounts.value.isEmpty()) {
                     val starterAccounts = listOf(

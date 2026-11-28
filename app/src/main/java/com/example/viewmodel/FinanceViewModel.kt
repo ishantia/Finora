@@ -22,8 +22,11 @@ import com.example.model.OVERALL_BUDGET_CATEGORY_ID
 import com.example.model.OverallBudgetStatus
 import com.example.model.TransactionType
 import com.example.model.UserProfile
+import com.example.util.AppLanguage
+import com.example.util.AppPreferences
 import com.example.util.BudgetAlertPreferences
 import com.example.util.PersianCalendarUtils
+import com.example.util.localizedLabel
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -86,6 +89,7 @@ private data class FirestoreBundle(
 class FinanceViewModel(
     private val repository: FinanceDataSource,
     private val alertPreferences: BudgetAlertPreferences,
+    private val appPreferences: AppPreferences,
     private val currentUserId: String,
     private val userDisplayName: String
 ) : ViewModel() {
@@ -110,7 +114,16 @@ class FinanceViewModel(
 
     init {
         viewModelScope.launch {
-            repository.ensureInitialUserSetup(currentUserId, userDisplayName)
+            val prefsState = appPreferences.load()
+            repository.ensureInitialUserSetup(
+                userId = currentUserId,
+                displayName = userDisplayName,
+                initialCurrency = prefsState.preferredCurrency,
+                forceUpdateCurrency = prefsState.hasExplicitOnboardingCurrency
+            )
+            if (prefsState.hasExplicitOnboardingCurrency) {
+                appPreferences.consumeExplicitOnboardingCurrency()
+            }
         }
     }
 
@@ -798,6 +811,7 @@ class FinanceViewModel(
 
     fun updateCurrency(currency: CurrencyUnit) {
         val currentState = uiState.value as? FinanceUiState.Ready ?: return
+        appPreferences.setPreferredCurrency(currency, fromOnboarding = false)
         viewModelScope.launch {
             val result = repository.updateUserSettings(
                 userId = currentUserId,
@@ -805,10 +819,17 @@ class FinanceViewModel(
                 currency = currency,
                 monthlySavingsGoal = currentState.userProfile.monthlySavingsGoal
             )
+            val lang = appPreferences.load().language
             result.onSuccess {
-                _feedbackMessages.tryEmit("واحد پول به ${currency.labelFa} تغییر یافت")
+                val msg = if (lang == AppLanguage.EN) {
+                    "Currency changed to ${currency.localizedLabel(AppLanguage.EN)}"
+                } else {
+                    "واحد پول به ${currency.labelFa} تغییر یافت"
+                }
+                _feedbackMessages.tryEmit(msg)
             }.onFailure { err ->
-                _feedbackMessages.tryEmit(err.localizedMessage ?: "خطا در تغییر واحد پول")
+                val fallback = if (lang == AppLanguage.EN) "Failed to update currency" else "خطا در تغییر واحد پول"
+                _feedbackMessages.tryEmit(err.localizedMessage ?: fallback)
             }
         }
     }

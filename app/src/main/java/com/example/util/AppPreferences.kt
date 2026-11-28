@@ -1,0 +1,100 @@
+package com.example.util
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.example.model.CurrencyUnit
+import com.example.ui.theme.AppThemePalette
+import com.example.ui.theme.CornerStyle
+import com.example.ui.theme.ThemeMode
+
+data class AppCustomizationState(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themePalette: AppThemePalette = AppThemePalette.FINORA_EMERALD,
+    val cornerStyle: CornerStyle = CornerStyle.ROUNDED,
+    val language: AppLanguage = AppLanguage.FA,
+    val hideBalances: Boolean = false,
+    val preferredCurrency: CurrencyUnit = CurrencyUnit.TOMAN,
+    val hasExplicitOnboardingCurrency: Boolean = false
+)
+
+class AppPreferences(context: Context) {
+
+    private val prefs: SharedPreferences = context.applicationContext.getSharedPreferences(
+        PREFS_NAME,
+        Context.MODE_PRIVATE
+    )
+
+    fun load(): AppCustomizationState {
+        val themeMode = prefs.getString(KEY_THEME_MODE, ThemeMode.SYSTEM.name)
+            ?.let { raw -> ThemeMode.entries.firstOrNull { it.name == raw } }
+            ?: ThemeMode.SYSTEM
+        val palette = prefs.getString(KEY_THEME_PALETTE, AppThemePalette.FINORA_EMERALD.name)
+            ?.let { raw -> AppThemePalette.entries.firstOrNull { it.name == raw } }
+            ?: AppThemePalette.FINORA_EMERALD
+        val corner = prefs.getString(KEY_CORNER_STYLE, CornerStyle.ROUNDED.name)
+            ?.let { raw -> CornerStyle.entries.firstOrNull { it.name == raw } }
+            ?: CornerStyle.ROUNDED
+        val language = prefs.getString(KEY_LANGUAGE, AppLanguage.FA.code)
+            ?.let { code -> AppLanguage.fromCode(code) }
+            ?: AppLanguage.FA
+        val hideBalances = prefs.getBoolean(KEY_HIDE_BALANCES, false)
+        val currency = CurrencyUnit.fromRaw(prefs.getString(KEY_PREFERRED_CURRENCY, CurrencyUnit.TOMAN.raw))
+        val hasExplicitCurrency = prefs.getBoolean(KEY_EXPLICIT_ONBOARDING_CURRENCY, false)
+
+        return AppCustomizationState(
+            themeMode = themeMode,
+            themePalette = palette,
+            cornerStyle = corner,
+            language = language,
+            hideBalances = hideBalances,
+            preferredCurrency = currency,
+            hasExplicitOnboardingCurrency = hasExplicitCurrency
+        )
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
+    }
+
+    fun setThemePalette(palette: AppThemePalette) {
+        prefs.edit().putString(KEY_THEME_PALETTE, palette.name).apply()
+    }
+
+    fun setCornerStyle(style: CornerStyle) {
+        prefs.edit().putString(KEY_CORNER_STYLE, style.name).apply()
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        prefs.edit().putString(KEY_LANGUAGE, language.code).apply()
+    }
+
+    fun setHideBalances(hide: Boolean) {
+        prefs.edit().putBoolean(KEY_HIDE_BALANCES, hide).apply()
+    }
+
+    fun setPreferredCurrency(currency: CurrencyUnit, fromOnboarding: Boolean = false) {
+        prefs.edit()
+            .putString(KEY_PREFERRED_CURRENCY, currency.raw)
+            .apply {
+                if (fromOnboarding) {
+                    putBoolean(KEY_EXPLICIT_ONBOARDING_CURRENCY, true)
+                }
+            }
+            .apply()
+    }
+
+    fun consumeExplicitOnboardingCurrency() {
+        prefs.edit().putBoolean(KEY_EXPLICIT_ONBOARDING_CURRENCY, false).apply()
+    }
+
+    companion object {
+        private const val PREFS_NAME = "finora_app_preferences"
+        private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_THEME_PALETTE = "theme_palette"
+        private const val KEY_CORNER_STYLE = "corner_style"
+        private const val KEY_LANGUAGE = "language"
+        private const val KEY_HIDE_BALANCES = "hide_balances"
+        private const val KEY_PREFERRED_CURRENCY = "preferred_currency"
+        private const val KEY_EXPLICIT_ONBOARDING_CURRENCY = "explicit_onboarding_currency"
+    }
+}

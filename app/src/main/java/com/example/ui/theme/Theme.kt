@@ -2,6 +2,7 @@ package com.example.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -13,13 +14,35 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.example.util.AppLanguage
+import com.example.util.LocalAppLanguage
+import com.example.util.LocalAppStrings
+import com.example.util.LocalHideBalances
+import com.example.util.appStringsFor
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+enum class AppThemePalette(
+    val previewPrimary: Color,
+    val previewAccent: Color
+) {
+    FINORA_EMERALD(Color(0xFF10C96F), Color(0xFFFFB82E)),
+    OCEAN_SAPPHIRE(Color(0xFF1A84D8), Color(0xFF66D1FF)),
+    ROYAL_AMETHYST(Color(0xFF7D4AD1), Color(0xFFFFC14D)),
+    SUNSET_AMBER(Color(0xFFD9820B), Color(0xFF2CE584)),
+    ROSE_RUBY(Color(0xFFD4376E), Color(0xFFFFB82E))
+}
+
+enum class CornerStyle { ROUNDED, SOFT, SHARP }
 
 data class FinanceSemanticColors(
     val income: Color,
     val expense: Color,
-    val warning: Color
+    val warning: Color,
+    val heroStart: Color = HeroEmeraldStart,
+    val heroMid: Color = HeroEmeraldMid,
+    val heroEnd: Color = HeroEmeraldEnd,
+    val heroGold: Color = HeroGoldAccent
 )
 
 val LocalFinanceColors = staticCompositionLocalOf {
@@ -30,7 +53,7 @@ val LocalFinanceColors = staticCompositionLocalOf {
     )
 }
 
-private val LightColorScheme = lightColorScheme(
+private val BaseLightColorScheme = lightColorScheme(
     primary = EmeraldPrimary,
     onPrimary = EmeraldOnPrimary,
     primaryContainer = EmeraldPrimaryContainer,
@@ -61,7 +84,7 @@ private val LightColorScheme = lightColorScheme(
     onErrorContainer = TerracottaOnErrorContainer
 )
 
-private val DarkColorScheme = darkColorScheme(
+private val BaseDarkColorScheme = darkColorScheme(
     primary = DarkEmeraldPrimary,
     onPrimary = DarkEmeraldOnPrimary,
     primaryContainer = DarkEmeraldPrimaryContainer,
@@ -92,16 +115,204 @@ private val DarkColorScheme = darkColorScheme(
     onErrorContainer = DarkCoralOnErrorContainer
 )
 
-private val FinoraShapes = Shapes(
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(28.dp)
-)
+private fun buildColorScheme(palette: AppThemePalette, darkTheme: Boolean): ColorScheme {
+    val base = if (darkTheme) BaseDarkColorScheme else BaseLightColorScheme
+    return when (palette) {
+        AppThemePalette.FINORA_EMERALD -> base
+        AppThemePalette.OCEAN_SAPPHIRE -> if (darkTheme) {
+            base.copy(
+                primary = OceanPrimaryDark,
+                onPrimary = Color(0xFF002B4D),
+                primaryContainer = OceanPrimaryContainerDark,
+                onPrimaryContainer = OceanPrimaryContainerLight,
+                background = Color(0xFF060E17),
+                surface = Color(0xFF060E17),
+                surfaceContainerLowest = Color(0xFF0B1624),
+                surfaceContainerLow = Color(0xFF102033),
+                surfaceContainer = Color(0xFF162A40),
+                surfaceContainerHigh = Color(0xFF1E3652),
+                outlineVariant = Color(0xFF26405C)
+            )
+        } else {
+            base.copy(
+                primary = OceanPrimaryLight,
+                primaryContainer = OceanPrimaryContainerLight,
+                onPrimaryContainer = Color(0xFF001E36),
+                background = Color(0xFFF3F8FD),
+                surface = Color(0xFFF3F8FD),
+                surfaceContainerLow = Color(0xFFEAF2FA),
+                surfaceContainer = Color(0xFFE0ECF7),
+                surfaceContainerHigh = Color(0xFFD5E4F2),
+                outlineVariant = Color(0xFFC5D8EA)
+            )
+        }
+        AppThemePalette.ROYAL_AMETHYST -> if (darkTheme) {
+            base.copy(
+                primary = AmethystPrimaryDark,
+                onPrimary = Color(0xFF2A0C5C),
+                primaryContainer = AmethystPrimaryContainerDark,
+                onPrimaryContainer = AmethystPrimaryContainerLight,
+                background = Color(0xFF0D0817),
+                surface = Color(0xFF0D0817),
+                surfaceContainerLowest = Color(0xFF140D24),
+                surfaceContainerLow = Color(0xFF1B1330),
+                surfaceContainer = Color(0xFF23193D),
+                surfaceContainerHigh = Color(0xFF2E224F),
+                outlineVariant = Color(0xFF3A2C5E)
+            )
+        } else {
+            base.copy(
+                primary = AmethystPrimaryLight,
+                primaryContainer = AmethystPrimaryContainerLight,
+                onPrimaryContainer = Color(0xFF23005C),
+                background = Color(0xFFF8F5FD),
+                surface = Color(0xFFF8F5FD),
+                surfaceContainerLow = Color(0xFFF0EAF9),
+                surfaceContainer = Color(0xFFE8DFF5),
+                surfaceContainerHigh = Color(0xFFDFD3F0),
+                outlineVariant = Color(0xFFD3C4E8)
+            )
+        }
+        AppThemePalette.SUNSET_AMBER -> if (darkTheme) {
+            base.copy(
+                primary = AmberPrimaryDark,
+                onPrimary = Color(0xFF3D2100),
+                primaryContainer = AmberPrimaryContainerDark,
+                onPrimaryContainer = AmberPrimaryContainerLight,
+                tertiary = DarkEmeraldPrimary,
+                background = Color(0xFF120C06),
+                surface = Color(0xFF120C06),
+                surfaceContainerLowest = Color(0xFF1C130A),
+                surfaceContainerLow = Color(0xFF24190E),
+                surfaceContainer = Color(0xFF2E2012),
+                surfaceContainerHigh = Color(0xFF3B2A18),
+                outlineVariant = Color(0xFF4A3620)
+            )
+        } else {
+            base.copy(
+                primary = AmberPrimaryLight,
+                primaryContainer = AmberPrimaryContainerLight,
+                onPrimaryContainer = Color(0xFF2E1700),
+                tertiary = EmeraldPrimary,
+                background = Color(0xFFFDF8F1),
+                surface = Color(0xFFFDF8F1),
+                surfaceContainerLow = Color(0xFFF7EFE4),
+                surfaceContainer = Color(0xFFF1E6D6),
+                surfaceContainerHigh = Color(0xFFEADBC7),
+                outlineVariant = Color(0xFFDFCCB4)
+            )
+        }
+        AppThemePalette.ROSE_RUBY -> if (darkTheme) {
+            base.copy(
+                primary = RosePrimaryDark,
+                onPrimary = Color(0xFF4D0823),
+                primaryContainer = RosePrimaryContainerDark,
+                onPrimaryContainer = RosePrimaryContainerLight,
+                background = Color(0xFF14070D),
+                surface = Color(0xFF14070D),
+                surfaceContainerLowest = Color(0xFF1F0C15),
+                surfaceContainerLow = Color(0xFF29111C),
+                surfaceContainer = Color(0xFF331624),
+                surfaceContainerHigh = Color(0xFF421E2F),
+                outlineVariant = Color(0xFF52283C)
+            )
+        } else {
+            base.copy(
+                primary = RosePrimaryLight,
+                primaryContainer = RosePrimaryContainerLight,
+                onPrimaryContainer = Color(0xFF3E001A),
+                background = Color(0xFFFDF4F7),
+                surface = Color(0xFFFDF4F7),
+                surfaceContainerLow = Color(0xFFF7E9EE),
+                surfaceContainer = Color(0xFFF1DEE5),
+                surfaceContainerHigh = Color(0xFFEAD2DB),
+                outlineVariant = Color(0xFFDEC1CC)
+            )
+        }
+    }
+}
+
+private fun buildSemanticColors(palette: AppThemePalette, darkTheme: Boolean): FinanceSemanticColors {
+    val income = if (darkTheme) FinanceIncomeDark else FinanceIncomeLight
+    val expense = if (darkTheme) FinanceExpenseDark else FinanceExpenseLight
+    val warning = if (darkTheme) FinanceWarningDark else FinanceWarningLight
+    return when (palette) {
+        AppThemePalette.FINORA_EMERALD -> FinanceSemanticColors(
+            income = income,
+            expense = expense,
+            warning = warning,
+            heroStart = HeroEmeraldStart,
+            heroMid = HeroEmeraldMid,
+            heroEnd = HeroEmeraldEnd,
+            heroGold = HeroGoldAccent
+        )
+        AppThemePalette.OCEAN_SAPPHIRE -> FinanceSemanticColors(
+            income = income,
+            expense = expense,
+            warning = warning,
+            heroStart = OceanHeroStart,
+            heroMid = OceanHeroMid,
+            heroEnd = OceanHeroEnd,
+            heroGold = Color(0xFF7BE0FF)
+        )
+        AppThemePalette.ROYAL_AMETHYST -> FinanceSemanticColors(
+            income = income,
+            expense = expense,
+            warning = warning,
+            heroStart = AmethystHeroStart,
+            heroMid = AmethystHeroMid,
+            heroEnd = AmethystHeroEnd,
+            heroGold = HeroGoldAccent
+        )
+        AppThemePalette.SUNSET_AMBER -> FinanceSemanticColors(
+            income = income,
+            expense = expense,
+            warning = warning,
+            heroStart = AmberHeroStart,
+            heroMid = AmberHeroMid,
+            heroEnd = AmberHeroEnd,
+            heroGold = Color(0xFF56F29E)
+        )
+        AppThemePalette.ROSE_RUBY -> FinanceSemanticColors(
+            income = income,
+            expense = expense,
+            warning = warning,
+            heroStart = RoseHeroStart,
+            heroMid = RoseHeroMid,
+            heroEnd = RoseHeroEnd,
+            heroGold = HeroGoldAccent
+        )
+    }
+}
+
+private fun shapesFor(style: CornerStyle): Shapes = when (style) {
+    CornerStyle.ROUNDED -> Shapes(
+        small = RoundedCornerShape(12.dp),
+        medium = RoundedCornerShape(18.dp),
+        large = RoundedCornerShape(24.dp),
+        extraLarge = RoundedCornerShape(28.dp)
+    )
+    CornerStyle.SOFT -> Shapes(
+        small = RoundedCornerShape(16.dp),
+        medium = RoundedCornerShape(24.dp),
+        large = RoundedCornerShape(30.dp),
+        extraLarge = RoundedCornerShape(36.dp)
+    )
+    CornerStyle.SHARP -> Shapes(
+        small = RoundedCornerShape(6.dp),
+        medium = RoundedCornerShape(10.dp),
+        large = RoundedCornerShape(12.dp),
+        extraLarge = RoundedCornerShape(16.dp)
+    )
+}
 
 @Composable
 fun FinoraTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    themePalette: AppThemePalette = AppThemePalette.FINORA_EMERALD,
+    cornerStyle: CornerStyle = CornerStyle.ROUNDED,
+    language: AppLanguage = AppLanguage.FA,
+    hideBalances: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val darkTheme = when (themeMode) {
@@ -110,29 +321,21 @@ fun FinoraTheme(
         ThemeMode.DARK -> true
     }
 
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-    val semanticColors = if (darkTheme) {
-        FinanceSemanticColors(
-            income = FinanceIncomeDark,
-            expense = FinanceExpenseDark,
-            warning = FinanceWarningDark
-        )
-    } else {
-        FinanceSemanticColors(
-            income = FinanceIncomeLight,
-            expense = FinanceExpenseLight,
-            warning = FinanceWarningLight
-        )
-    }
+    val colorScheme = buildColorScheme(themePalette, darkTheme)
+    val semanticColors = buildSemanticColors(themePalette, darkTheme)
+    val layoutDirection = if (language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
 
     CompositionLocalProvider(
-        LocalLayoutDirection provides LayoutDirection.Rtl,
-        LocalFinanceColors provides semanticColors
+        LocalLayoutDirection provides layoutDirection,
+        LocalFinanceColors provides semanticColors,
+        LocalAppLanguage provides language,
+        LocalAppStrings provides appStringsFor(language),
+        LocalHideBalances provides hideBalances
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography,
-            shapes = FinoraShapes,
+            shapes = shapesFor(cornerStyle),
             content = content
         )
     }

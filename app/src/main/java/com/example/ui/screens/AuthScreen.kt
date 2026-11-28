@@ -17,19 +17,25 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.AttachMoney
 import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -46,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -59,9 +66,19 @@ import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.auth.attemptAutoSignIn
 import com.example.auth.onGoogleSignInClicked
+import com.example.model.CurrencyUnit
+import com.example.ui.theme.LocalFinanceColors
+import com.example.util.AppLanguage
+import com.example.util.LocalAppLanguage
+import com.example.util.LocalAppStrings
+import com.example.util.localizedLabel
 
 @Composable
 fun AuthScreen(
+    selectedLanguage: AppLanguage,
+    selectedCurrency: CurrencyUnit,
+    onLanguageSelected: (AppLanguage) -> Unit,
+    onCurrencySelected: (CurrencyUnit) -> Unit,
     onAuthSuccess: () -> Unit,
     onGuestSignIn: () -> Unit,
     modifier: Modifier = Modifier
@@ -69,6 +86,9 @@ fun AuthScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
+    val strings = LocalAppStrings.current
+    val language = LocalAppLanguage.current
+    val financeColors = LocalFinanceColors.current
 
     var isLoading by remember { mutableStateOf(false) }
     var isCheckingAutoSignIn by remember { mutableStateOf(true) }
@@ -109,62 +129,175 @@ fun AuthScreen(
                 .fillMaxSize()
                 .widthIn(max = 540.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 20.dp),
+                .padding(horizontal = 20.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
+                // Finora Obsidian-Emerald Glass Brand Hero Showcase
                 Surface(
-                    shape = RoundedCornerShape(28.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    border = BorderStroke(1.dp, financeColors.heroGold.copy(alpha = 0.28f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_auth_hero_1795899221686),
-                        contentDescription = stringResource(R.string.hero_illustration_cd),
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(210.dp),
-                        contentScale = ContentScale.Crop
-                    )
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        financeColors.heroStart,
+                                        financeColors.heroMid,
+                                        financeColors.heroEnd
+                                    )
+                                )
+                            )
+                            .padding(horizontal = 20.dp, vertical = 22.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_finora_logo),
+                                contentDescription = stringResource(R.string.hero_illustration_cd),
+                                modifier = Modifier
+                                    .size(92.dp)
+                                    .clip(RoundedCornerShape(24.dp)),
+                                contentScale = ContentScale.Fit
+                            )
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Text(
+                                text = strings.brandName,
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = strings.authSubtitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.White.copy(alpha = 0.84f),
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
                 }
 
-                Spacer(modifier = Modifier.height(26.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
-                Text(
-                    text = stringResource(R.string.auth_title),
-                    style = MaterialTheme.typography.displayMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.auth_subtitle),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
+                // Onboarding Initial Setup Card: Language & Currency before Registration/Sign-In
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("onboarding_setup_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = strings.authSetupHeader,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                        // Language selector
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Language,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = strings.languageLabel,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AppLanguage.entries.forEach { lang ->
+                                    FilterChip(
+                                        selected = selectedLanguage == lang,
+                                        onClick = { onLanguageSelected(lang) },
+                                        label = { Text(lang.nativeLabel) },
+                                        modifier = Modifier.testTag("onboarding_lang_${lang.code}")
+                                    )
+                                }
+                            }
+                        }
+
+                        // Currency selector
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AttachMoney,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = strings.currencyLabel,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(CurrencyUnit.entries) { unit ->
+                                    FilterChip(
+                                        selected = selectedCurrency == unit,
+                                        onClick = { onCurrencySelected(unit) },
+                                        label = { Text(unit.localizedLabel(language)) },
+                                        modifier = Modifier.testTag("onboarding_currency_${unit.raw}")
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     AuthFeatureRow(
                         icon = Icons.Rounded.PieChart,
-                        text = stringResource(R.string.auth_feature_charts)
+                        text = strings.authFeatureCharts
                     )
                     AuthFeatureRow(
                         icon = Icons.Rounded.AccountBalanceWallet,
-                        text = stringResource(R.string.auth_feature_budget)
+                        text = strings.authFeatureBudget
                     )
                     AuthFeatureRow(
                         icon = Icons.Rounded.CloudDone,
-                        text = stringResource(R.string.auth_feature_sync)
+                        text = strings.authFeatureSync
                     )
                 }
             }
@@ -172,7 +305,7 @@ fun AuthScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 28.dp),
+                    .padding(top = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (errorMessage != null) {
@@ -218,14 +351,14 @@ fun AuthScreen(
                         )
                     },
                     enabled = !isLoading && !isCheckingAutoSignIn,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = MaterialTheme.shapes.medium,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp)
+                        .height(54.dp)
                         .testTag("google_sign_in_button")
                 ) {
                     if (isLoading || isCheckingAutoSignIn) {
@@ -236,7 +369,7 @@ fun AuthScreen(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = stringResource(R.string.signing_in),
+                            text = strings.signingIn,
                             style = MaterialTheme.typography.titleMedium
                         )
                     } else {
@@ -247,7 +380,7 @@ fun AuthScreen(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = stringResource(R.string.sign_in_with_google),
+                            text = strings.signInWithGoogle,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -259,8 +392,8 @@ fun AuthScreen(
                 OutlinedButton(
                     onClick = onGuestSignIn,
                     enabled = !isLoading,
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
@@ -273,7 +406,7 @@ fun AuthScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = stringResource(R.string.continue_as_guest),
+                        text = strings.continueAsGuest,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -281,7 +414,7 @@ fun AuthScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "با ورود گوگل داده‌ها در فضای ابری همگام می‌شوند؛ در حالت مهمان داده‌ها به‌صورت محلی روی دستگاه ذخیره می‌شوند.",
+                    text = strings.authFooterNote,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -297,7 +430,7 @@ private fun AuthFeatureRow(
     text: String
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
         modifier = Modifier.fillMaxWidth()
@@ -305,12 +438,12 @@ private fun AuthFeatureRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(34.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
@@ -319,7 +452,7 @@ private fun AuthFeatureRow(
                     imageVector = icon,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))

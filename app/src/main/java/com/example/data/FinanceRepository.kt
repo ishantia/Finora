@@ -148,7 +148,12 @@ class FinanceRepository(
         )
     }
 
-    override suspend fun ensureInitialUserSetup(userId: String, displayName: String): Result<Unit> {
+    override suspend fun ensureInitialUserSetup(
+        userId: String,
+        displayName: String,
+        initialCurrency: CurrencyUnit,
+        forceUpdateCurrency: Boolean
+    ): Result<Unit> {
         var activePath = "users/$userId"
         return try {
             val uid = requireUserId(userId)
@@ -160,12 +165,19 @@ class FinanceRepository(
                 val profilePayload = mapOf(
                     "userId" to uid,
                     "displayName" to safeName,
-                    "currency" to CurrencyUnit.TOMAN.raw,
+                    "currency" to initialCurrency.raw,
                     "monthlySavingsGoal" to 0L,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 profileRef.set(profilePayload).await()
+            } else if (forceUpdateCurrency) {
+                profileRef.update(
+                    mapOf(
+                        "currency" to initialCurrency.raw,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
             }
 
             activePath = "users/$uid/accounts"

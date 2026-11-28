@@ -15,7 +15,12 @@ interface FinanceDataSource {
     fun observeTransactions(userId: String): Flow<List<FinanceTransaction>>
     fun observeBudgets(userId: String): Flow<List<CategoryBudget>>
 
-    suspend fun ensureInitialUserSetup(userId: String, displayName: String): Result<Unit>
+    suspend fun ensureInitialUserSetup(
+        userId: String,
+        displayName: String,
+        initialCurrency: CurrencyUnit = CurrencyUnit.TOMAN,
+        forceUpdateCurrency: Boolean = false
+    ): Result<Unit>
 
     suspend fun updateUserSettings(
         userId: String,

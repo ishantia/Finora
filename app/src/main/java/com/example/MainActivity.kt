@@ -89,6 +89,7 @@ import com.example.data.LocalGuestFinanceRepository
 import com.example.model.BudgetAlertItem
 import com.example.model.BudgetAlertSeverity
 import com.example.model.BudgetProgressItem
+import com.example.model.CurrencyUnit
 import com.example.model.FinanceAccount
 import com.example.model.FinanceTransaction
 import com.example.model.TransactionType
@@ -103,12 +104,18 @@ import com.example.ui.components.OverallBudgetEditorSheet
 import com.example.ui.components.TransactionEditorSheet
 import com.example.ui.components.TransferMoneySheet
 import com.example.ui.screens.AuthScreen
+import com.example.ui.theme.AppThemePalette
+import com.example.ui.theme.CornerStyle
 import com.example.ui.theme.FinoraTheme
 import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.ThemeMode
+import com.example.util.AppCustomizationState
+import com.example.util.AppLanguage
+import com.example.util.AppPreferences
 import com.example.util.BudgetAlertNotifier
 import com.example.util.BudgetAlertPreferences
 import com.example.util.CsvExporter
+import com.example.util.LocalAppStrings
 import com.example.util.PersianCalendarUtils
 import com.example.viewmodel.FinanceUiState
 import com.example.viewmodel.FinanceViewModel
@@ -124,16 +131,50 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val appPreferences = AppPreferences(applicationContext)
         setContent {
-            var themeMode by rememberSaveable { mutableStateOf(ThemeMode.SYSTEM) }
-            FinoraTheme(themeMode = themeMode) {
+            var customization by remember { mutableStateOf(appPreferences.load()) }
+
+            FinoraTheme(
+                themeMode = customization.themeMode,
+                themePalette = customization.themePalette,
+                cornerStyle = customization.cornerStyle,
+                language = customization.language,
+                hideBalances = customization.hideBalances
+            ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
                     AppRoot(
-                        themeMode = themeMode,
-                        onThemeModeChange = { themeMode = it }
+                        customization = customization,
+                        onThemeModeChange = { mode ->
+                            appPreferences.setThemeMode(mode)
+                            customization = customization.copy(themeMode = mode)
+                        },
+                        onThemePaletteChange = { palette ->
+                            appPreferences.setThemePalette(palette)
+                            customization = customization.copy(themePalette = palette)
+                        },
+                        onCornerStyleChange = { style ->
+                            appPreferences.setCornerStyle(style)
+                            customization = customization.copy(cornerStyle = style)
+                        },
+                        onLanguageChange = { lang ->
+                            appPreferences.setLanguage(lang)
+                            customization = customization.copy(language = lang)
+                        },
+                        onHideBalancesChange = { hide ->
+                            appPreferences.setHideBalances(hide)
+                            customization = customization.copy(hideBalances = hide)
+                        },
+                        onOnboardingCurrencyChange = { currency ->
+                            appPreferences.setPreferredCurrency(currency, fromOnboarding = true)
+                            customization = customization.copy(
+                                preferredCurrency = currency,
+                                hasExplicitOnboardingCurrency = true
+                            )
+                        }
                     )
                 }
             }
@@ -143,8 +184,13 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AppRoot(
-    themeMode: ThemeMode,
-    onThemeModeChange: (ThemeMode) -> Unit
+    customization: AppCustomizationState,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    onThemePaletteChange: (AppThemePalette) -> Unit,
+    onCornerStyleChange: (CornerStyle) -> Unit,
+    onLanguageChange: (AppLanguage) -> Unit,
+    onHideBalancesChange: (Boolean) -> Unit,
+    onOnboardingCurrencyChange: (CurrencyUnit) -> Unit
 ) {
     val context = LocalContext.current
     val isFirebaseReady = remember(context) { isFirebaseConfigured(context) }
@@ -197,8 +243,12 @@ private fun AppRoot(
                             userDisplayName = activeUser.displayName ?: "",
                             userEmail = activeUser.email,
                             isGuestMode = false,
-                            themeMode = themeMode,
+                            customization = customization,
                             onThemeModeChange = onThemeModeChange,
+                            onThemePaletteChange = onThemePaletteChange,
+                            onCornerStyleChange = onCornerStyleChange,
+                            onLanguageChange = onLanguageChange,
+                            onHideBalancesChange = onHideBalancesChange,
                             onExitGuestMode = {}
                         )
                     }
@@ -208,17 +258,25 @@ private fun AppRoot(
                 key(LocalGuestFinanceRepository.GUEST_UID) {
                     AuthenticatedFinanceApp(
                         currentUserId = LocalGuestFinanceRepository.GUEST_UID,
-                        userDisplayName = "کاربر مهمان",
+                        userDisplayName = if (customization.language == AppLanguage.EN) "Guest User" else "کاربر مهمان",
                         userEmail = null,
                         isGuestMode = true,
-                        themeMode = themeMode,
+                        customization = customization,
                         onThemeModeChange = onThemeModeChange,
+                        onThemePaletteChange = onThemePaletteChange,
+                        onCornerStyleChange = onCornerStyleChange,
+                        onLanguageChange = onLanguageChange,
+                        onHideBalancesChange = onHideBalancesChange,
                         onExitGuestMode = { isGuestMode = false }
                     )
                 }
             }
             RootSessionState.AUTH -> {
                 AuthScreen(
+                    selectedLanguage = customization.language,
+                    selectedCurrency = customization.preferredCurrency,
+                    onLanguageSelected = onLanguageChange,
+                    onCurrencySelected = onOnboardingCurrencyChange,
                     onAuthSuccess = {
                         isGuestMode = false
                         if (isFirebaseReady) {
@@ -240,13 +298,18 @@ private fun AuthenticatedFinanceApp(
     userDisplayName: String,
     userEmail: String?,
     isGuestMode: Boolean,
-    themeMode: ThemeMode,
+    customization: AppCustomizationState,
     onThemeModeChange: (ThemeMode) -> Unit,
+    onThemePaletteChange: (AppThemePalette) -> Unit,
+    onCornerStyleChange: (CornerStyle) -> Unit,
+    onLanguageChange: (AppLanguage) -> Unit,
+    onHideBalancesChange: (Boolean) -> Unit,
     onExitGuestMode: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
+    val strings = LocalAppStrings.current
 
     val viewModel: FinanceViewModel = viewModel(
         key = if (isGuestMode) "guest_${LocalGuestFinanceRepository.GUEST_UID}" else currentUserId,
@@ -265,6 +328,7 @@ private fun AuthenticatedFinanceApp(
                 FinanceViewModel(
                     repository = dataSource,
                     alertPreferences = BudgetAlertPreferences(app),
+                    appPreferences = AppPreferences(app),
                     currentUserId = currentUserId,
                     userDisplayName = userDisplayName
                 )
@@ -373,18 +437,19 @@ private fun AuthenticatedFinanceApp(
                     ) {
                         MainTab.entries.forEach { tab ->
                             val selected = currentRoute == tab.route
+                            val tabLabel = tab.localizedLabel(strings)
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = { navController.navigateToFinoraTab(tab.route) },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = stringResource(tab.labelRes)
+                                        contentDescription = tabLabel
                                     )
                                 },
                                 label = {
                                     Text(
-                                        text = stringResource(tab.labelRes),
+                                        text = tabLabel,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                     )
@@ -433,18 +498,19 @@ private fun AuthenticatedFinanceApp(
                         Spacer(modifier = Modifier.height(12.dp))
                         MainTab.entries.forEach { tab ->
                             val selected = currentRoute == tab.route
+                            val tabLabel = tab.localizedLabel(strings)
                             NavigationRailItem(
                                 selected = selected,
                                 onClick = { navController.navigateToFinoraTab(tab.route) },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = stringResource(tab.labelRes)
+                                        contentDescription = tabLabel
                                     )
                                 },
                                 label = {
                                     Text(
-                                        text = stringResource(tab.labelRes),
+                                        text = tabLabel,
                                         style = MaterialTheme.typography.labelSmall
                                     )
                                 },
@@ -465,7 +531,7 @@ private fun AuthenticatedFinanceApp(
                                 CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Text(
-                                    text = "در حال بارگذاری اطلاعات مالی...",
+                                    text = strings.loadingFinanceData,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -481,7 +547,7 @@ private fun AuthenticatedFinanceApp(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    text = "خطا در اتصال به پایگاه داده",
+                                    text = strings.dbConnectionError,
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.error
@@ -515,7 +581,11 @@ private fun AuthenticatedFinanceApp(
                                 filterState = filterState,
                                 userEmail = userEmail,
                                 isGuestMode = isGuestMode,
-                                themeMode = themeMode,
+                                themeMode = customization.themeMode,
+                                themePalette = customization.themePalette,
+                                cornerStyle = customization.cornerStyle,
+                                language = customization.language,
+                                hideBalances = customization.hideBalances,
                                 hasNotificationPermission = hasNotificationPermission,
                                 onRequestNotificationPermission = requestNotificationPermission,
                                 onPreviousMonth = viewModel::goToPreviousMonth,
@@ -556,7 +626,11 @@ private fun AuthenticatedFinanceApp(
                                 onExportCsvClick = { showCsvExportSheet = true },
                                 onShareReport = shareMonthlyReport,
                                 onCurrencySelected = viewModel::updateCurrency,
+                                onLanguageSelected = onLanguageChange,
                                 onThemeModeSelected = onThemeModeChange,
+                                onThemePaletteSelected = onThemePaletteChange,
+                                onCornerStyleSelected = onCornerStyleChange,
+                                onHideBalancesChanged = onHideBalancesChange,
                                 onSignOutClick = {
                                     if (isGuestMode) {
                                         onExitGuestMode()

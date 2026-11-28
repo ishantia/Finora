@@ -41,7 +41,11 @@ import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.TransactionsScreen
 import com.example.ui.screens.VisualPieReportScreen
+import com.example.ui.theme.AppThemePalette
+import com.example.ui.theme.CornerStyle
 import com.example.ui.theme.ThemeMode
+import com.example.util.AppLanguage
+import com.example.util.AppStrings
 import com.example.viewmodel.FilterState
 import com.example.viewmodel.FinanceUiState
 import com.example.viewmodel.TransactionFilterType
@@ -96,7 +100,14 @@ enum class MainTab(
         selectedIcon = Icons.Rounded.AccountBalanceWallet,
         unselectedIcon = Icons.Outlined.AccountBalanceWallet,
         testTag = "nav_tab_budgets"
-    )
+    );
+
+    fun localizedLabel(strings: AppStrings): String = when (this) {
+        DASHBOARD -> strings.navDashboard
+        TRANSACTIONS -> strings.navTransactions
+        REPORTS -> strings.navReports
+        BUDGETS -> strings.navBudgets
+    }
 }
 
 fun NavHostController.navigateToFinoraTab(route: String) {
@@ -123,29 +134,30 @@ private const val TAB_FADE_OUT_DURATION_MS = 200
 private const val DETAIL_ENTER_DURATION_MS = 320
 private const val DETAIL_EXIT_DURATION_MS = 240
 
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabEnterTransition(): EnterTransition {
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabEnterTransition(isRtl: Boolean): EnterTransition {
     val fromIdx = FinoraRoutes.tabIndexFor(initialState.destination.route)
     val toIdx = FinoraRoutes.tabIndexFor(targetState.destination.route)
     if (fromIdx == -1 || toIdx == -1) {
         return fadeIn(animationSpec = tween(TAB_FADE_IN_DURATION_MS, easing = FastOutSlowInEasing)) +
             scaleIn(initialScale = 0.98f, animationSpec = tween(TAB_FADE_IN_DURATION_MS, easing = FastOutSlowInEasing))
     }
-    // RTL-aware directional glide: moving forward through tabs slides in from the left (-x)
-    val enterDir = if (toIdx >= fromIdx) -1 else 1
+    val forwardDir = if (isRtl) -1 else 1
+    val enterDir = if (toIdx >= fromIdx) forwardDir else -forwardDir
     return slideInHorizontally(
         animationSpec = tween(TAB_SLIDE_DURATION_MS, easing = FastOutSlowInEasing),
         initialOffsetX = { fullWidth -> (fullWidth / 5) * enterDir }
     ) + fadeIn(animationSpec = tween(TAB_FADE_IN_DURATION_MS, easing = FastOutSlowInEasing))
 }
 
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabExitTransition(): ExitTransition {
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabExitTransition(isRtl: Boolean): ExitTransition {
     val fromIdx = FinoraRoutes.tabIndexFor(initialState.destination.route)
     val toIdx = FinoraRoutes.tabIndexFor(targetState.destination.route)
     if (fromIdx == -1 || toIdx == -1) {
         return fadeOut(animationSpec = tween(TAB_FADE_OUT_DURATION_MS, easing = FastOutSlowInEasing)) +
             scaleOut(targetScale = 0.98f, animationSpec = tween(TAB_FADE_OUT_DURATION_MS, easing = FastOutSlowInEasing))
     }
-    val exitDir = if (toIdx >= fromIdx) 1 else -1
+    val forwardExitDir = if (isRtl) 1 else -1
+    val exitDir = if (toIdx >= fromIdx) forwardExitDir else -forwardExitDir
     return slideOutHorizontally(
         animationSpec = tween(TAB_SLIDE_DURATION_MS - 40, easing = FastOutSlowInEasing),
         targetOffsetX = { fullWidth -> (fullWidth / 7) * exitDir }
@@ -182,6 +194,10 @@ fun FinoraNavHost(
     userEmail: String?,
     isGuestMode: Boolean,
     themeMode: ThemeMode,
+    themePalette: AppThemePalette,
+    cornerStyle: CornerStyle,
+    language: AppLanguage,
+    hideBalances: Boolean,
     hasNotificationPermission: Boolean,
     onRequestNotificationPermission: () -> Unit,
     onPreviousMonth: () -> Unit,
@@ -202,18 +218,24 @@ fun FinoraNavHost(
     onExportCsvClick: () -> Unit,
     onShareReport: () -> Unit,
     onCurrencySelected: (CurrencyUnit) -> Unit,
+    onLanguageSelected: (AppLanguage) -> Unit,
     onThemeModeSelected: (ThemeMode) -> Unit,
+    onThemePaletteSelected: (AppThemePalette) -> Unit,
+    onCornerStyleSelected: (CornerStyle) -> Unit,
+    onHideBalancesChanged: (Boolean) -> Unit,
     onSignOutClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isRtl = language.isRtl
+
     NavHost(
         navController = navController,
         startDestination = FinoraRoutes.ROUTE_DASHBOARD,
         modifier = modifier,
-        enterTransition = { tabEnterTransition() },
-        exitTransition = { tabExitTransition() },
-        popEnterTransition = { tabEnterTransition() },
-        popExitTransition = { tabExitTransition() }
+        enterTransition = { tabEnterTransition(isRtl) },
+        exitTransition = { tabExitTransition(isRtl) },
+        popEnterTransition = { tabEnterTransition(isRtl) },
+        popExitTransition = { tabExitTransition(isRtl) }
     ) {
         composable(route = FinoraRoutes.ROUTE_DASHBOARD) {
             DashboardScreen(
@@ -236,7 +258,8 @@ fun FinoraNavHost(
                     navController.navigateToFinoraTab(FinoraRoutes.ROUTE_BUDGETS)
                 },
                 onOpenOverallBudgetEditor = onOpenOverallBudgetEditor,
-                onAccountClick = onAccountClick
+                onAccountClick = onAccountClick,
+                onToggleHideBalances = { onHideBalancesChanged(!hideBalances) }
             )
         }
 
@@ -276,6 +299,10 @@ fun FinoraNavHost(
                 userEmail = userEmail,
                 isGuestMode = isGuestMode,
                 themeMode = themeMode,
+                themePalette = themePalette,
+                cornerStyle = cornerStyle,
+                language = language,
+                hideBalances = hideBalances,
                 hasNotificationPermission = hasNotificationPermission,
                 onRequestNotificationPermission = onRequestNotificationPermission,
                 onPreviousMonth = onPreviousMonth,
@@ -287,7 +314,11 @@ fun FinoraNavHost(
                 onAddAccount = onAddAccount,
                 onEditAccount = onAccountClick,
                 onCurrencySelected = onCurrencySelected,
+                onLanguageSelected = onLanguageSelected,
                 onThemeModeSelected = onThemeModeSelected,
+                onThemePaletteSelected = onThemePaletteSelected,
+                onCornerStyleSelected = onCornerStyleSelected,
+                onHideBalancesChanged = onHideBalancesChanged,
                 onExportCsvClick = onExportCsvClick,
                 onSignOutClick = onSignOutClick
             )

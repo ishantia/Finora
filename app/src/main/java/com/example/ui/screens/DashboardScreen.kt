@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,8 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,13 +44,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.AccountWithBalance
+import com.example.model.CurrencyUnit
 import com.example.model.FinanceAccount
 import com.example.model.FinanceTransaction
 import com.example.model.TransactionType
@@ -57,12 +63,15 @@ import com.example.ui.components.JalaliMonthSelector
 import com.example.ui.components.OverallBudgetGoalCard
 import com.example.ui.components.TransactionItemRow
 import com.example.ui.components.parseHexColor
-import com.example.ui.theme.HeroEmeraldEnd
-import com.example.ui.theme.HeroEmeraldMid
-import com.example.ui.theme.HeroEmeraldStart
-import com.example.ui.theme.HeroGoldAccent
 import com.example.ui.theme.LocalFinanceColors
+import com.example.util.AppLanguage
+import com.example.util.LocalAppLanguage
+import com.example.util.LocalAppStrings
+import com.example.util.LocalHideBalances
 import com.example.util.PersianCalendarUtils
+import com.example.util.formatLocalizedAmount
+import com.example.util.formatLocalizedDigits
+import com.example.util.localizedLabel
 import com.example.viewmodel.FinanceUiState
 
 @Composable
@@ -79,10 +88,14 @@ fun DashboardScreen(
     onOpenBudgets: () -> Unit,
     onOpenOverallBudgetEditor: () -> Unit,
     onAccountClick: (FinanceAccount) -> Unit,
+    onToggleHideBalances: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val accountMap = state.accountsWithBalance.associateBy { it.account.id }
     val financeColors = LocalFinanceColors.current
+    val strings = LocalAppStrings.current
+    val language = LocalAppLanguage.current
+    val hideBalances = LocalHideBalances.current
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -101,26 +114,39 @@ fun DashboardScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        val greetingName = state.userProfile.displayName.takeIf { it.isNotBlank() } ?: "کاربر گرامی"
-                        Text(
-                            text = "سلام، $greetingName",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_finora_logo),
+                            contentDescription = strings.brandName,
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(12.dp)),
+                            contentScale = ContentScale.Fit
                         )
-                        Text(
-                            text = stringResource(R.string.brand_name_fa),
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        Column {
+                            val greetingName = state.userProfile.displayName.takeIf { it.isNotBlank() } ?: strings.defaultUserName
+                            Text(
+                                text = "${strings.greetingPrefix} $greetingName",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = strings.brandName,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = MaterialTheme.shapes.small,
                             color = MaterialTheme.colorScheme.primaryContainer,
                             modifier = Modifier.size(48.dp)
                         ) {
@@ -130,24 +156,26 @@ fun DashboardScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.PieChart,
-                                    contentDescription = stringResource(R.string.visual_pie_report_title),
+                                    contentDescription = strings.visualPieTitle,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
                         }
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = MaterialTheme.shapes.small,
                             color = MaterialTheme.colorScheme.tertiaryContainer,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(MaterialTheme.shapes.small)
                                 .clickable(onClick = onOpenReports)
                         ) {
-                            val savingsPct = PersianCalendarUtils.toPersianDigits(
-                                state.monthlyReport.savingsRatePercent.toString()
+                            val savingsPct = formatLocalizedDigits(
+                                state.monthlyReport.savingsRatePercent.toString(),
+                                language
                             )
+                            val pctSymbol = if (language == AppLanguage.FA) "٪" else "%"
                             Text(
-                                text = "پس‌انداز $savingsPct٪",
+                                text = "${strings.savingsBadgePrefix} $savingsPct$pctSymbol",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -166,10 +194,12 @@ fun DashboardScreen(
                 )
             }
 
-            // Editorial Emerald Balance Hero Card
+            // Finora Obsidian-Emerald & Gold Balance Hero Card (adapts to selected theme palette)
             item {
                 BalanceHeroCard(
                     state = state,
+                    hideBalances = hideBalances,
+                    onToggleHideBalances = onToggleHideBalances,
                     onOpenReports = onOpenReports
                 )
             }
@@ -191,7 +221,7 @@ fun DashboardScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     QuickActionTile(
-                        label = stringResource(R.string.add_expense),
+                        label = strings.addExpense,
                         icon = Icons.Rounded.Remove,
                         accentColor = financeColors.expense,
                         onClick = { onQuickAddTransaction(TransactionType.EXPENSE) },
@@ -200,7 +230,7 @@ fun DashboardScreen(
                             .testTag("quick_add_expense_button")
                     )
                     QuickActionTile(
-                        label = stringResource(R.string.add_income),
+                        label = strings.addIncome,
                         icon = Icons.Rounded.Add,
                         accentColor = financeColors.income,
                         onClick = { onQuickAddTransaction(TransactionType.INCOME) },
@@ -209,7 +239,7 @@ fun DashboardScreen(
                             .testTag("quick_add_income_button")
                     )
                     QuickActionTile(
-                        label = stringResource(R.string.transfer_money),
+                        label = strings.transferAction,
                         icon = Icons.Rounded.SwapHoriz,
                         accentColor = MaterialTheme.colorScheme.primary,
                         onClick = onOpenTransfer,
@@ -224,8 +254,8 @@ fun DashboardScreen(
             if (state.accountsWithBalance.isNotEmpty()) {
                 item {
                     SectionHeaderRow(
-                        title = stringResource(R.string.accounts_section),
-                        actionLabel = "مدیریت",
+                        title = strings.accountsSection,
+                        actionLabel = if (language == AppLanguage.EN) "Manage" else "مدیریت",
                         onAction = onOpenBudgets
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -233,7 +263,8 @@ fun DashboardScreen(
                         items(state.accountsWithBalance, key = { it.account.id }) { item ->
                             AccountCompactCard(
                                 item = item,
-                                currencySymbol = state.currency.symbolFa,
+                                currency = state.currency,
+                                hideBalances = hideBalances,
                                 onClick = { onAccountClick(item.account) }
                             )
                         }
@@ -255,8 +286,8 @@ fun DashboardScreen(
             // Recent Transactions
             item {
                 SectionHeaderRow(
-                    title = stringResource(R.string.recent_transactions),
-                    actionLabel = stringResource(R.string.view_all),
+                    title = strings.recentTransactionsSection,
+                    actionLabel = strings.viewAll,
                     onAction = onViewAllTransactions
                 )
             }
@@ -287,16 +318,25 @@ fun DashboardScreen(
 @Composable
 private fun BalanceHeroCard(
     state: FinanceUiState.Ready,
+    hideBalances: Boolean,
+    onToggleHideBalances: () -> Unit,
     onOpenReports: () -> Unit
 ) {
-    val cur = state.currency.symbolFa
+    val financeColors = LocalFinanceColors.current
+    val strings = LocalAppStrings.current
+    val language = LocalAppLanguage.current
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
+            .clip(MaterialTheme.shapes.extraLarge)
             .background(
                 Brush.linearGradient(
-                    colors = listOf(HeroEmeraldStart, HeroEmeraldMid, HeroEmeraldEnd)
+                    colors = listOf(
+                        financeColors.heroStart,
+                        financeColors.heroMid,
+                        financeColors.heroEnd
+                    )
                 )
             )
             .clickable(onClick = onOpenReports)
@@ -308,29 +348,59 @@ private fun BalanceHeroCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(R.string.total_balance),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Color.White.copy(alpha = 0.82f)
-                )
-                Surface(
-                    shape = CircleShape,
-                    color = HeroGoldAccent.copy(alpha = 0.22f)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "تراز ماه: ${PersianCalendarUtils.formatCompactAmount(state.monthlyReport.netBalance)}",
+                        text = strings.totalBalanceLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White.copy(alpha = 0.84f)
+                    )
+                    IconButton(
+                        onClick = onToggleHideBalances,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .testTag("dashboard_toggle_privacy_button")
+                    ) {
+                        Icon(
+                            imageVector = if (hideBalances) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                            contentDescription = if (hideBalances) strings.showBalancesCd else strings.hideBalancesCd,
+                            tint = Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = financeColors.heroGold.copy(alpha = 0.22f)
+                ) {
+                    val netText = if (hideBalances) {
+                        "••••"
+                    } else if (language == AppLanguage.FA) {
+                        "تراز ماه: ${PersianCalendarUtils.formatCompactAmount(state.monthlyReport.netBalance)}"
+                    } else {
+                        "Net: ${formatLocalizedAmount(state.monthlyReport.netBalance, state.currency, language, includeSign = true)}"
+                    }
+                    Text(
+                        text = netText,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = HeroGoldAccent,
+                        color = financeColors.heroGold,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = PersianCalendarUtils.formatAmount(state.totalNetBalance, cur),
+                text = formatLocalizedAmount(
+                    amount = state.totalNetBalance,
+                    currency = state.currency,
+                    language = language,
+                    masked = hideBalances
+                ),
                 style = MaterialTheme.typography.displayMedium,
                 fontWeight = FontWeight.Bold,
                 color = Color.White
@@ -343,16 +413,26 @@ private fun BalanceHeroCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 HeroFlowPill(
-                    label = stringResource(R.string.monthly_income),
-                    amountText = PersianCalendarUtils.formatAmount(state.monthlyReport.totalIncome, cur),
+                    label = strings.monthIncomeLabel,
+                    amountText = formatLocalizedAmount(
+                        amount = state.monthlyReport.totalIncome,
+                        currency = state.currency,
+                        language = language,
+                        masked = hideBalances
+                    ),
                     icon = Icons.Rounded.ArrowDownward,
-                    iconBg = Color(0xFF2CC28B).copy(alpha = 0.24f),
-                    iconTint = Color(0xFF7CF5C7),
+                    iconBg = Color(0xFF2CE584).copy(alpha = 0.24f),
+                    iconTint = Color(0xFF8CF7B8),
                     modifier = Modifier.weight(1f)
                 )
                 HeroFlowPill(
-                    label = stringResource(R.string.monthly_expense),
-                    amountText = PersianCalendarUtils.formatAmount(state.monthlyReport.totalExpense, cur),
+                    label = strings.monthExpenseLabel,
+                    amountText = formatLocalizedAmount(
+                        amount = state.monthlyReport.totalExpense,
+                        currency = state.currency,
+                        language = language,
+                        masked = hideBalances
+                    ),
                     icon = Icons.Rounded.ArrowUpward,
                     iconBg = Color(0xFFFF7A6B).copy(alpha = 0.24f),
                     iconTint = Color(0xFFFFB2A8),
@@ -374,7 +454,7 @@ private fun HeroFlowPill(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
         color = Color.White.copy(alpha = 0.12f)
     ) {
         Row(
@@ -426,9 +506,9 @@ private fun QuickActionTile(
     Surface(
         modifier = modifier
             .height(64.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(MaterialTheme.shapes.medium)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
@@ -467,16 +547,18 @@ private fun QuickActionTile(
 @Composable
 private fun AccountCompactCard(
     item: AccountWithBalance,
-    currencySymbol: String,
+    currency: CurrencyUnit,
+    hideBalances: Boolean,
     onClick: () -> Unit
 ) {
     val accent = parseHexColor(item.account.colorHex)
+    val language = LocalAppLanguage.current
     Surface(
         modifier = Modifier
             .width(172.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(MaterialTheme.shapes.large)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
@@ -509,7 +591,12 @@ private fun AccountCompactCard(
             }
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = PersianCalendarUtils.formatAmount(item.currentBalance, currencySymbol),
+                text = formatLocalizedAmount(
+                    amount = item.currentBalance,
+                    currency = currency,
+                    language = language,
+                    masked = hideBalances
+                ),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -517,7 +604,7 @@ private fun AccountCompactCard(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = item.account.parsedType().labelFa,
+                text = item.account.parsedType().localizedLabel(language),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

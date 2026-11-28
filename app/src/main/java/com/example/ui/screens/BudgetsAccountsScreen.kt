@@ -24,30 +24,37 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.RoundedCorner
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.model.AccountWithBalance
 import com.example.model.BudgetAlertSeverity
 import com.example.model.BudgetProgressItem
@@ -57,9 +64,18 @@ import com.example.ui.components.BudgetAlertBannerCard
 import com.example.ui.components.JalaliMonthSelector
 import com.example.ui.components.OverallBudgetGoalCard
 import com.example.ui.components.parseHexColor
+import com.example.ui.theme.AppThemePalette
+import com.example.ui.theme.CornerStyle
 import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.ThemeMode
-import com.example.util.PersianCalendarUtils
+import com.example.util.AppLanguage
+import com.example.util.LocalAppLanguage
+import com.example.util.LocalAppStrings
+import com.example.util.LocalHideBalances
+import com.example.util.formatLocalizedAmount
+import com.example.util.formatLocalizedDigits
+import com.example.util.localizedLabel
+import com.example.util.localizedName
 import com.example.viewmodel.FinanceUiState
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -70,6 +86,10 @@ fun BudgetsAccountsScreen(
     userEmail: String?,
     isGuestMode: Boolean,
     themeMode: ThemeMode,
+    themePalette: AppThemePalette,
+    cornerStyle: CornerStyle,
+    language: AppLanguage,
+    hideBalances: Boolean,
     hasNotificationPermission: Boolean,
     onRequestNotificationPermission: () -> Unit,
     onPreviousMonth: () -> Unit,
@@ -81,11 +101,17 @@ fun BudgetsAccountsScreen(
     onAddAccount: () -> Unit,
     onEditAccount: (FinanceAccount) -> Unit,
     onCurrencySelected: (CurrencyUnit) -> Unit,
+    onLanguageSelected: (AppLanguage) -> Unit,
     onThemeModeSelected: (ThemeMode) -> Unit,
+    onThemePaletteSelected: (AppThemePalette) -> Unit,
+    onCornerStyleSelected: (CornerStyle) -> Unit,
+    onHideBalancesChanged: (Boolean) -> Unit,
     onExportCsvClick: () -> Unit,
     onSignOutClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
+
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
@@ -99,7 +125,7 @@ fun BudgetsAccountsScreen(
         ) {
             item {
                 Text(
-                    text = stringResource(R.string.nav_budgets),
+                    text = strings.navBudgets,
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -135,7 +161,7 @@ fun BudgetsAccountsScreen(
             if (!hasNotificationPermission) {
                 item {
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.secondaryContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -158,7 +184,7 @@ fun BudgetsAccountsScreen(
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
-                                    text = stringResource(R.string.enable_budget_notifications),
+                                    text = strings.enableNotificationsTitle,
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -167,10 +193,10 @@ fun BudgetsAccountsScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             FilledTonalButton(
                                 onClick = onRequestNotificationPermission,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = MaterialTheme.shapes.small,
                                 modifier = Modifier.testTag("enable_notifications_button")
                             ) {
-                                Text("فعال‌سازی")
+                                Text(strings.enableButton)
                             }
                         }
                     }
@@ -185,13 +211,13 @@ fun BudgetsAccountsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = stringResource(R.string.budgets_section),
+                        text = strings.budgetsSection,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
                     FilledTonalButton(
                         onClick = onAddBudget,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier.testTag("add_budget_button")
                     ) {
                         Icon(
@@ -200,7 +226,7 @@ fun BudgetsAccountsScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.add_budget))
+                        Text(strings.addBudget)
                     }
                 }
             }
@@ -208,7 +234,7 @@ fun BudgetsAccountsScreen(
             if (state.budgetProgressList.isEmpty()) {
                 item {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.surfaceContainerLowest,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
@@ -218,13 +244,13 @@ fun BudgetsAccountsScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = "برای این ماه بودجه‌ای تعریف نشده است",
+                                text = strings.noBudgetsTitle,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "با تعیین سقف بودجه برای هر دسته‌بندی (مثل خوراک یا خرید)، از هزینه‌های اضافی جلوگیری کنید.",
+                                text = strings.noBudgetsSubtitle,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -250,13 +276,13 @@ fun BudgetsAccountsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = stringResource(R.string.accounts_section),
+                        text = strings.accountsSection,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
                     FilledTonalButton(
                         onClick = onAddAccount,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier.testTag("add_account_button")
                     ) {
                         Icon(
@@ -265,7 +291,7 @@ fun BudgetsAccountsScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.add_account))
+                        Text(strings.addAccount)
                     }
                 }
             }
@@ -278,16 +304,16 @@ fun BudgetsAccountsScreen(
                 )
             }
 
-            // Settings & User Account Card
+            // Settings & Personalization Card
             item {
                 Text(
-                    text = stringResource(R.string.settings_section),
+                    text = strings.settingsSection,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
@@ -296,6 +322,7 @@ fun BudgetsAccountsScreen(
                         modifier = Modifier.padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
+                        // Account identity row
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
@@ -313,13 +340,17 @@ fun BudgetsAccountsScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = if (isGuestMode) "کاربر مهمان" else state.userProfile.displayName.ifBlank { "حساب کاربری" },
+                                    text = if (isGuestMode) {
+                                        strings.guestUserName
+                                    } else {
+                                        state.userProfile.displayName.ifBlank { strings.defaultUserName }
+                                    },
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
                                 if (isGuestMode) {
                                     Text(
-                                        text = stringResource(R.string.guest_mode_badge),
+                                        text = strings.guestModeBadge,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.tertiary
                                     )
@@ -333,10 +364,43 @@ fun BudgetsAccountsScreen(
                             }
                         }
 
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+
+                        // Language selection
+                        Column {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Language,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = strings.languageLabel,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AppLanguage.entries.forEach { lang ->
+                                    FilterChip(
+                                        selected = language == lang,
+                                        onClick = { onLanguageSelected(lang) },
+                                        label = { Text(lang.nativeLabel) },
+                                        modifier = Modifier.testTag("settings_lang_${lang.code}")
+                                    )
+                                }
+                            }
+                        }
+
                         // Currency selection
                         Column {
                             Text(
-                                text = stringResource(R.string.currency_label),
+                                text = strings.currencyLabel,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
@@ -346,38 +410,200 @@ fun BudgetsAccountsScreen(
                                     FilterChip(
                                         selected = state.currency == unit,
                                         onClick = { onCurrencySelected(unit) },
-                                        label = { Text(unit.labelFa) }
+                                        label = { Text(unit.localizedLabel(language)) },
+                                        modifier = Modifier.testTag("settings_currency_${unit.raw}")
                                     )
                                 }
                             }
                         }
 
-                        // Theme Mode selection
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+
+                        // Appearance Mode selection
                         Column {
                             Text(
-                                text = stringResource(R.string.theme_label),
+                                text = strings.themeModeLabel,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf(
-                                    ThemeMode.SYSTEM to stringResource(R.string.theme_system),
-                                    ThemeMode.LIGHT to stringResource(R.string.theme_light),
-                                    ThemeMode.DARK to stringResource(R.string.theme_dark)
+                                    ThemeMode.SYSTEM to strings.themeSystem,
+                                    ThemeMode.LIGHT to strings.themeLight,
+                                    ThemeMode.DARK to strings.themeDark
                                 ).forEach { (mode, label) ->
                                     FilterChip(
                                         selected = themeMode == mode,
                                         onClick = { onThemeModeSelected(mode) },
-                                        label = { Text(label) }
+                                        label = { Text(label) },
+                                        modifier = Modifier.testTag("settings_theme_${mode.name.lowercase()}")
                                     )
                                 }
                             }
                         }
 
+                        // Accent Color Theme Palette Customization
+                        Column {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Palette,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = strings.accentPaletteLabel,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items(AppThemePalette.entries) { palette ->
+                                    val isSelected = themePalette == palette
+                                    Surface(
+                                        shape = MaterialTheme.shapes.medium,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerLow
+                                        },
+                                        border = BorderStroke(
+                                            width = if (isSelected) 2.dp else 1.dp,
+                                            color = if (isSelected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.outlineVariant
+                                            }
+                                        ),
+                                        modifier = Modifier
+                                            .clip(MaterialTheme.shapes.medium)
+                                            .clickable { onThemePaletteSelected(palette) }
+                                            .testTag("settings_palette_${palette.name.lowercase()}")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(26.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        Brush.linearGradient(
+                                                            listOf(palette.previewPrimary, palette.previewAccent)
+                                                        )
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (isSelected) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Check,
+                                                        contentDescription = null,
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = palette.localizedName(language),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Card Corner Style Customization
+                        Column {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.RoundedCorner,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = strings.cornerStyleLabel,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                CornerStyle.entries.forEach { style ->
+                                    FilterChip(
+                                        selected = cornerStyle == style,
+                                        onClick = { onCornerStyleSelected(style) },
+                                        label = { Text(style.localizedName(language)) },
+                                        modifier = Modifier.testTag("settings_corner_${style.name.lowercase()}")
+                                    )
+                                }
+                            }
+                        }
+
+                        // Privacy Mode (Hide Balances) Toggle
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onHideBalancesChanged(!hideBalances) }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.VisibilityOff,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column {
+                                        Text(
+                                            text = strings.privacyModeTitle,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = strings.privacyModeSubtitle,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Switch(
+                                    checked = hideBalances,
+                                    onCheckedChange = onHideBalancesChanged,
+                                    modifier = Modifier.testTag("settings_privacy_switch")
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+
                         FilledTonalButton(
                             onClick = onExportCsvClick,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = MaterialTheme.shapes.small,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
@@ -390,14 +616,14 @@ fun BudgetsAccountsScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = stringResource(R.string.export_csv_settings_button),
+                                text = strings.exportCsvButton,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
 
                         OutlinedButton(
                             onClick = onSignOutClick,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = MaterialTheme.shapes.small,
                             colors = ButtonDefaults.outlinedButtonColors(
                                 contentColor = MaterialTheme.colorScheme.error
                             ),
@@ -414,7 +640,7 @@ fun BudgetsAccountsScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (isGuestMode) stringResource(R.string.exit_guest_mode) else stringResource(R.string.sign_out),
+                                text = if (isGuestMode) strings.exitGuestMode else strings.signOut,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -433,15 +659,19 @@ private fun BudgetProgressCard(
     onDelete: () -> Unit
 ) {
     val financeColors = LocalFinanceColors.current
+    val language = LocalAppLanguage.current
+    val strings = LocalAppStrings.current
+    val hideBalances = LocalHideBalances.current
     val statusColor = when (item.severity) {
         BudgetAlertSeverity.EXCEEDED -> financeColors.expense
         BudgetAlertSeverity.WARNING -> financeColors.warning
         BudgetAlertSeverity.SAFE -> financeColors.income
     }
-    val pctText = PersianCalendarUtils.toPersianDigits((item.progressRatio * 100f).roundToInt().toString())
+    val pctText = formatLocalizedDigits((item.progressRatio * 100f).roundToInt().toString(), language)
+    val pctSuffix = if (language == AppLanguage.FA) "٪" else "%"
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         border = BorderStroke(
             width = if (item.severity == BudgetAlertSeverity.SAFE) 1.dp else 1.3.dp,
@@ -453,7 +683,7 @@ private fun BudgetProgressCard(
         ),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(MaterialTheme.shapes.large)
             .clickable(onClick = onEdit)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -470,7 +700,7 @@ private fun BudgetProgressCard(
                 ) {
                     Icon(
                         imageVector = item.category.icon,
-                        contentDescription = item.category.nameFa,
+                        contentDescription = item.category.localizedName(language),
                         tint = item.category.color,
                         modifier = Modifier.size(20.dp)
                     )
@@ -482,7 +712,7 @@ private fun BudgetProgressCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = item.category.nameFa,
+                            text = item.category.localizedName(language),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -492,7 +722,11 @@ private fun BudgetProgressCard(
                                 color = statusColor.copy(alpha = 0.15f)
                             ) {
                                 Text(
-                                    text = if (item.severity == BudgetAlertSeverity.EXCEEDED) "بیش از سقف" else "نزدیک سقف",
+                                    text = if (item.severity == BudgetAlertSeverity.EXCEEDED) {
+                                        strings.overBudgetTag
+                                    } else {
+                                        strings.nearBudgetTag
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = statusColor,
@@ -503,16 +737,16 @@ private fun BudgetProgressCard(
                     }
                     Text(
                         text = if (item.remainingAmount >= 0L) {
-                            "باقی‌مانده: ${PersianCalendarUtils.formatAmount(item.remainingAmount, currency.symbolFa)}"
+                            "${strings.remainingPrefix} ${formatLocalizedAmount(item.remainingAmount, currency, language, masked = hideBalances)}"
                         } else {
-                            "اضافه‌خرج: ${PersianCalendarUtils.formatAmount(abs(item.remainingAmount), currency.symbolFa)}"
+                            "${strings.overspentPrefix} ${formatLocalizedAmount(abs(item.remainingAmount), currency, language, masked = hideBalances)}"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = statusColor
                     )
                 }
                 Text(
-                    text = "$pctText٪",
+                    text = "$pctText$pctSuffix",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = statusColor
@@ -520,7 +754,7 @@ private fun BudgetProgressCard(
                 IconButton(onClick = onDelete) {
                     Icon(
                         imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = stringResource(R.string.delete),
+                        contentDescription = strings.deleteCd,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
                     )
@@ -542,12 +776,12 @@ private fun BudgetProgressCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = PersianCalendarUtils.formatAmount(item.spentAmount, currency.symbolFa),
+                    text = formatLocalizedAmount(item.spentAmount, currency, language, masked = hideBalances),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "سقف: ${PersianCalendarUtils.formatAmount(item.budget.limitAmount, currency.symbolFa)}",
+                    text = "${strings.capPrefix} ${formatLocalizedAmount(item.budget.limitAmount, currency, language, masked = hideBalances)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -563,13 +797,17 @@ private fun AccountDetailRowCard(
     onClick: () -> Unit
 ) {
     val accent = parseHexColor(item.account.colorHex)
+    val language = LocalAppLanguage.current
+    val strings = LocalAppStrings.current
+    val hideBalances = LocalHideBalances.current
+
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(MaterialTheme.shapes.medium)
             .clickable(onClick = onClick)
     ) {
         Row(
@@ -600,20 +838,20 @@ private fun AccountDetailRowCard(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = item.account.parsedType().labelFa,
+                    text = item.account.parsedType().localizedLabel(language),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = PersianCalendarUtils.formatAmount(item.currentBalance, currency.symbolFa),
+                    text = formatLocalizedAmount(item.currentBalance, currency, language, masked = hideBalances),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
                 Icon(
                     imageVector = Icons.Rounded.Edit,
-                    contentDescription = "ویرایش حساب",
+                    contentDescription = strings.editAccountCd,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp)
                 )
