@@ -48,6 +48,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,7 +67,10 @@ import com.example.model.BudgetAlertSeverity
 import com.example.model.BudgetProgressItem
 import com.example.model.CurrencyUnit
 import com.example.model.FinanceAccount
+import com.example.sms.BankSmsRule
+import com.example.ui.components.BankSmsAutoTrackCard
 import com.example.ui.components.BudgetAlertBannerCard
+import com.example.ui.components.DeleteConfirmationDialog
 import com.example.ui.components.DriveBackupAndUpdatesSection
 import com.example.ui.components.GoogleSignInUpgradeBanner
 import com.example.ui.components.JalaliMonthSelector
@@ -104,6 +111,10 @@ fun BudgetsAccountsScreen(
     isDriveBusy: Boolean,
     isCheckingUpdate: Boolean,
     availableUpdate: AppUpdateInfo?,
+    bankSmsAutoEnabled: Boolean,
+    hasSmsPermission: Boolean,
+    bankSmsRules: List<BankSmsRule>,
+    bankSmsImportedCount: Int,
     onRequestNotificationPermission: () -> Unit,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
@@ -120,6 +131,13 @@ fun BudgetsAccountsScreen(
     onThemePaletteSelected: (AppThemePalette) -> Unit,
     onCornerStyleSelected: (CornerStyle) -> Unit,
     onHideBalancesChanged: (Boolean) -> Unit,
+    onToggleBankSmsAutoEnabled: (Boolean) -> Unit,
+    onRequestSmsPermission: () -> Unit,
+    onAddBankSmsRule: () -> Unit,
+    onEditBankSmsRule: (BankSmsRule) -> Unit,
+    onToggleBankSmsRuleEnabled: (BankSmsRule, Boolean) -> Unit,
+    onDeleteBankSmsRule: (String) -> Unit,
+    onOpenTestBankSmsSheet: () -> Unit,
     onToggleMidnightAutoBackup: (Boolean) -> Unit,
     onBackupNowToDrive: () -> Unit,
     onRestoreFromDrive: () -> Unit,
@@ -131,6 +149,7 @@ fun BudgetsAccountsScreen(
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
+    var pendingDeleteBudget by remember { mutableStateOf<BudgetProgressItem?>(null) }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -303,7 +322,7 @@ fun BudgetsAccountsScreen(
                         item = item,
                         currency = state.currency,
                         onEdit = { onEditBudget(item) },
-                        onDelete = { onDeleteBudget(item.budget.id) }
+                        onDelete = { pendingDeleteBudget = item }
                     )
                 }
             }
@@ -722,6 +741,24 @@ fun BudgetsAccountsScreen(
                 }
             }
 
+            // Automatic Bank SMS Transaction Tracking
+            item {
+                BankSmsAutoTrackCard(
+                    autoEnabled = bankSmsAutoEnabled,
+                    hasSmsPermission = hasSmsPermission,
+                    rules = bankSmsRules,
+                    accounts = state.accountsWithBalance.map { it.account },
+                    importedCount = bankSmsImportedCount,
+                    onToggleAutoEnabled = onToggleBankSmsAutoEnabled,
+                    onRequestSmsPermission = onRequestSmsPermission,
+                    onAddRuleClick = onAddBankSmsRule,
+                    onEditRuleClick = onEditBankSmsRule,
+                    onToggleRuleEnabled = onToggleBankSmsRuleEnabled,
+                    onDeleteRuleConfirmed = onDeleteBankSmsRule,
+                    onOpenTestSmsSheet = onOpenTestBankSmsSheet
+                )
+            }
+
             // Google Drive Automatic Midnight Backup & CPU-Matched App Updates
             item {
                 DriveBackupAndUpdatesSection(
@@ -737,6 +774,23 @@ fun BudgetsAccountsScreen(
                 )
             }
         }
+    }
+
+    pendingDeleteBudget?.let { target ->
+        val isEn = language == AppLanguage.EN
+        DeleteConfirmationDialog(
+            title = if (isEn) "Delete Category Budget" else "حذف بودجه دسته‌بندی",
+            message = if (isEn) {
+                "Are you sure you want to delete the budget for \"${target.category.nameFa}\"?"
+            } else {
+                "آیا از حذف بودجه دسته‌بندی «${target.category.nameFa}» مطمئن هستید؟"
+            },
+            onConfirm = {
+                pendingDeleteBudget = null
+                onDeleteBudget(target.budget.id)
+            },
+            onDismiss = { pendingDeleteBudget = null }
+        )
     }
 }
 

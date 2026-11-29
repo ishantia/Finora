@@ -105,14 +105,18 @@ import com.example.navigation.FinoraNavHost
 import com.example.navigation.FinoraRoutes
 import com.example.navigation.MainTab
 import com.example.navigation.navigateToFinoraTab
+import com.example.sms.BankSmsRule
+import com.example.sms.BankSmsStore
 import com.example.ui.components.AccountEditorSheet
 import com.example.ui.components.AppUpdateAvailableDialog
 import com.example.ui.components.AskAiAdvisorSheet
+import com.example.ui.components.BankSmsRuleEditorSheet
 import com.example.ui.components.BudgetEditorSheet
 import com.example.ui.components.CsvExportSheet
 import com.example.ui.components.OverallBudgetEditorSheet
 import com.example.ui.components.SavingsGoalDepositDialog
 import com.example.ui.components.SavingsGoalEditorSheet
+import com.example.ui.components.TestBankSmsSheet
 import com.example.ui.components.TransactionEditorSheet
 import com.example.ui.components.TransferMoneySheet
 import com.example.ui.screens.AuthScreen
@@ -409,7 +413,7 @@ private fun AuthenticatedFinanceApp(
 
     val dataSourceForSession: FinanceDataSource = remember(currentUserId, isGuestMode) {
         if (isGuestMode) {
-            LocalGuestFinanceRepository(context.applicationContext)
+            LocalGuestFinanceRepository.getInstance(context.applicationContext)
         } else {
             val databaseId = context.applicationContext.getString(R.string.firestore_database_id)
             FinanceRepository(FirebaseFirestore.getInstance(databaseId))
@@ -497,6 +501,44 @@ private fun AuthenticatedFinanceApp(
         } else {
             hasNotificationPermission = true
         }
+    }
+
+    // Automatic Bank SMS Tracking State & Runtime Permission (RECEIVE_SMS)
+    val bankSmsStore = remember(context) { BankSmsStore(context.applicationContext) }
+    var bankSmsAutoEnabled by remember { mutableStateOf(bankSmsStore.isAutoTrackingEnabled()) }
+    var hasSmsPermission by remember { mutableStateOf(BankSmsStore.hasReceiveSmsPermission(context)) }
+    var bankSmsRules by remember { mutableStateOf(bankSmsStore.loadRules()) }
+    var bankSmsImportedCount by remember { mutableIntStateOf(bankSmsStore.getTotalAutoImportedCount()) }
+    var showBankSmsEditor by remember { mutableStateOf(false) }
+    var editingBankSmsRule by remember { mutableStateOf<BankSmsRule?>(null) }
+    var showTestBankSmsSheet by remember { mutableStateOf(false) }
+
+    val smsPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasSmsPermission = granted || BankSmsStore.hasReceiveSmsPermission(context)
+        if (hasSmsPermission) {
+            bankSmsStore.setAutoTrackingEnabled(true)
+            bankSmsAutoEnabled = true
+            viewModel.showFeedback(
+                if (customization.language == AppLanguage.EN) {
+                    "Automatic bank SMS tracking enabled"
+                } else {
+                    "ثبت خودکار از پیامک بانک فعال شد"
+                }
+            )
+        } else {
+            viewModel.showFeedback(
+                if (customization.language == AppLanguage.EN) {
+                    "SMS receive permission is needed for auto-tracking. You can still use Test SMS."
+                } else {
+                    "برای ثبت خودکار، دسترسی دریافت پیامک لازم است. می‌توانید از گزینه «تست پیامک» هم استفاده کنید."
+                }
+            )
+        }
+    }
+    val requestSmsPermission: () -> Unit = {
+        smsPermissionLauncher.launch(Manifest.permission.RECEIVE_SMS)
     }
 
     // Savings Goals Store
@@ -943,7 +985,45 @@ private fun AuthenticatedFinanceApp(
                                 isDriveBusy = isDriveBusy,
                                 isCheckingUpdate = isCheckingUpdate,
                                 availableUpdate = availableUpdate,
+                                bankSmsAutoEnabled = bankSmsAutoEnabled,
+                                hasSmsPermission = hasSmsPermission,
+                                bankSmsRules = bankSmsRules,
+                                bankSmsImportedCount = bankSmsImportedCount,
                                 onRequestNotificationPermission = requestNotificationPermission,
+                                onToggleBankSmsAutoEnabled = { enabled ->
+                                    bankSmsStore.setAutoTrackingEnabled(enabled)
+                                    bankSmsAutoEnabled = enabled
+                                    bankSmsImportedCount = bankSmsStore.getTotalAutoImportedCount()
+                                    viewModel.showFeedback(
+                                        if (enabled) {
+                                            if (customization.language == AppLanguage.EN) "Automatic bank SMS tracking enabled"
+                                            else "ثبت خودکار پیامک بانک فعال شد"
+                                        } else {
+                                            if (customization.language == AppLanguage.EN) "Automatic bank SMS tracking paused"
+                                            else "ثبت خودکار پیامک بانک متوقف شد"
+                                        }
+                                    )
+                                },
+                                onRequestSmsPermission = requestSmsPermission,
+                                onAddBankSmsRule = {
+                                    editingBankSmsRule = null
+                                    showBankSmsEditor = true
+                                },
+                                onEditBankSmsRule = { rule ->
+                                    editingBankSmsRule = rule
+                                    showBankSmsEditor = true
+                                },
+                                onToggleBankSmsRuleEnabled = { rule, enabled ->
+                                    bankSmsRules = bankSmsStore.setRuleEnabled(rule.id, enabled)
+                                },
+                                onDeleteBankSmsRule = { ruleId ->
+                                    bankSmsRules = bankSmsStore.deleteRule(ruleId)
+                                    viewModel.showFeedback(
+                                        if (customization.language == AppLanguage.EN) "Bank SMS rule deleted"
+                                        else "قانون پیامک بانک حذف شد"
+                                    )
+                                },
+                                onOpenTestBankSmsSheet = { showTestBankSmsSheet = true },
                                 onPreviousMonth = viewModel::goToPreviousMonth,
                                 onNextMonth = viewModel::goToNextMonth,
                                 onJumpToCurrentMonth = viewModel::goToCurrentMonth,
@@ -1318,6 +1398,65 @@ private fun AuthenticatedFinanceApp(
                                         )
                                     },
                                     onDismiss = { depositTargetGoal = null }
+                                )
+                            }
+
+                            if (showBankSmsEditor) {
+                                BankSmsRuleEditorSheet(
+                                    existingRule = editingBankSmsRule,
+                                    accounts = state.accountsWithBalance.map { it.account },
+                                    appCurrency = state.currency,
+                                    onDismiss = {
+                                        showBankSmsEditor = false
+                                        editingBankSmsRule = null
+                                    },
+                                    onSave = { savedRule ->
+                                        bankSmsRules = bankSmsStore.saveRule(savedRule)
+                                        showBankSmsEditor = false
+                                        editingBankSmsRule = null
+                                        if (!bankSmsAutoEnabled && hasSmsPermission) {
+                                            bankSmsStore.setAutoTrackingEnabled(true)
+                                            bankSmsAutoEnabled = true
+                                        }
+                                        viewModel.showFeedback(
+                                            if (customization.language == AppLanguage.EN) {
+                                                "Bank rule saved for ${savedRule.bankName}"
+                                            } else {
+                                                "قانون پیامک «${savedRule.bankName}» ذخیره شد"
+                                            }
+                                        )
+                                    }
+                                )
+                            }
+
+                            if (showTestBankSmsSheet) {
+                                TestBankSmsSheet(
+                                    rules = bankSmsRules,
+                                    appCurrency = state.currency,
+                                    onDismiss = { showTestBankSmsSheet = false },
+                                    onImportParsed = { parsed ->
+                                        val accounts = state.accountsWithBalance.map { it.account }
+                                        val targetAccId = parsed.rule.targetAccountId
+                                            ?.takeIf { id -> accounts.any { it.id == id } }
+                                            ?: accounts.firstOrNull()?.id.orEmpty()
+                                        if (targetAccId.isNotBlank()) {
+                                            viewModel.saveTransaction(
+                                                existingId = null,
+                                                title = parsed.title,
+                                                amount = parsed.finalAmount,
+                                                type = parsed.type,
+                                                categoryId = parsed.categoryId,
+                                                accountId = targetAccId,
+                                                dateEpochMillis = System.currentTimeMillis(),
+                                                note = parsed.note,
+                                                recurring = false
+                                            ) {
+                                                bankSmsStore.incrementAutoImportedCount()
+                                                bankSmsImportedCount = bankSmsStore.getTotalAutoImportedCount()
+                                                showTestBankSmsSheet = false
+                                            }
+                                        }
+                                    }
                                 )
                             }
 

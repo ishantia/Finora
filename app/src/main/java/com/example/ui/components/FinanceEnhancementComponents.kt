@@ -237,6 +237,7 @@ fun SavingsGoalsSectionCard(
     val language = LocalAppLanguage.current
     val isEn = language == AppLanguage.EN
     val hideBalances = LocalHideBalances.current
+    var pendingDeleteGoal by remember { mutableStateOf<SavingsGoal?>(null) }
 
     Surface(
         modifier = modifier
@@ -364,7 +365,7 @@ fun SavingsGoalsSectionCard(
                                     color = accent
                                 )
                                 IconButton(
-                                    onClick = { onDeleteGoal(goal) },
+                                    onClick = { pendingDeleteGoal = goal },
                                     modifier = Modifier.size(36.dp)
                                 ) {
                                     Icon(
@@ -408,6 +409,22 @@ fun SavingsGoalsSectionCard(
                 }
             }
         }
+    }
+
+    pendingDeleteGoal?.let { target ->
+        DeleteConfirmationDialog(
+            title = if (isEn) "Delete Savings Goal" else "حذف هدف پس‌انداز",
+            message = if (isEn) {
+                "Are you sure you want to delete \"${target.title}\"? This cannot be undone."
+            } else {
+                "آیا از حذف هدف پس‌انداز «${target.title}» مطمئن هستید؟ این عمل قابل بازگشت نیست."
+            },
+            onConfirm = {
+                pendingDeleteGoal = null
+                onDeleteGoal(target)
+            },
+            onDismiss = { pendingDeleteGoal = null }
+        )
     }
 }
 

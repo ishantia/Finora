@@ -92,7 +92,7 @@ class GuestAnalyticsRepository(private val context: Context) {
         preferredCurrency: CurrencyUnit
     ): Result<Boolean> {
         return try {
-            val localRepo = LocalGuestFinanceRepository(context.applicationContext)
+            val localRepo = LocalGuestFinanceRepository.getInstance(context.applicationContext)
             val localTransactions = localRepo.observeTransactions(LocalGuestFinanceRepository.GUEST_UID).first()
             val localBudgets = localRepo.observeBudgets(LocalGuestFinanceRepository.GUEST_UID).first()
             val localAccounts = localRepo.observeAccounts(LocalGuestFinanceRepository.GUEST_UID).first()

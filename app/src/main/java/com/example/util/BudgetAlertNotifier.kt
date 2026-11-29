@@ -87,4 +87,29 @@ object BudgetAlertNotifier {
             // Gracefully ignore if notification permission was revoked
         }
     }
+
+    fun notifyAutoSmsTransaction(
+        context: Context,
+        title: String,
+        body: String,
+        notificationId: Int
+    ) {
+        if (!hasNotificationPermission(context)) return
+        ensureChannel(context)
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .build()
+
+        try {
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
+        } catch (_: SecurityException) {
+            // Gracefully ignore if notification permission was revoked
+        }
+    }
 }

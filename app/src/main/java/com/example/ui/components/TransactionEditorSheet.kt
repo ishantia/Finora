@@ -128,6 +128,7 @@ fun TransactionEditorSheet(
         mutableStateOf(existingTransaction?.recurring ?: false)
     }
     var validationError by remember { mutableStateOf<String?>(null) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     val categories = CategoryCatalog.forType(selectedType)
     val parsedAmount = PersianCalendarUtils.toEnglishDigits(amountInput)
@@ -164,7 +165,7 @@ fun TransactionEditorSheet(
                 )
                 if (existingTransaction != null && onDelete != null) {
                     IconButton(
-                        onClick = { onDelete(existingTransaction.id) },
+                        onClick = { showDeleteConfirm = true },
                         enabled = !isSubmitting,
                         modifier = Modifier.testTag("delete_transaction_button")
                     ) {
@@ -253,40 +254,6 @@ fun TransactionEditorSheet(
                     .fillMaxWidth()
                     .testTag("tx_amount_input")
             )
-
-            // Quick amount chips
-            val quickAmounts = listOf(
-                50_000L to "۵۰ هزار",
-                100_000L to "۱۰۰ هزار",
-                500_000L to "۵۰۰ هزار",
-                1_000_000L to "۱ میلیون",
-                5_000_000L to "۵ میلیون"
-            )
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(top = 6.dp)
-            ) {
-                items(quickAmounts) { (value, label) ->
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable {
-                                amountInput = (parsedAmount + value).toString()
-                                validationError = null
-                            }
-                    ) {
-                        Text(
-                            text = "+ $label",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-            }
 
             Spacer(modifier = Modifier.height(14.dp))
 
@@ -580,6 +547,18 @@ fun TransactionEditorSheet(
 
             Spacer(modifier = Modifier.height(20.dp))
         }
+    }
+
+    if (showDeleteConfirm && existingTransaction != null && onDelete != null) {
+        DeleteConfirmationDialog(
+            title = "حذف تراکنش",
+            message = "آیا از حذف تراکنش «${existingTransaction.title}» مطمئن هستید؟ این عمل قابل بازگشت نیست.",
+            onConfirm = {
+                showDeleteConfirm = false
+                onDelete(existingTransaction.id)
+            },
+            onDismiss = { showDeleteConfirm = false }
+        )
     }
 }
 

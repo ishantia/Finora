@@ -39,6 +39,7 @@ import com.example.model.CurrencyUnit
 import com.example.model.FinanceAccount
 import com.example.model.FinanceTransaction
 import com.example.model.TransactionType
+import com.example.sms.BankSmsRule
 import com.example.ui.screens.BudgetsAccountsScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.ReportsScreen
@@ -212,7 +213,18 @@ fun FinoraNavHost(
     isDriveBusy: Boolean,
     isCheckingUpdate: Boolean,
     availableUpdate: AppUpdateInfo?,
+    bankSmsAutoEnabled: Boolean,
+    hasSmsPermission: Boolean,
+    bankSmsRules: List<BankSmsRule>,
+    bankSmsImportedCount: Int,
     onRequestNotificationPermission: () -> Unit,
+    onToggleBankSmsAutoEnabled: (Boolean) -> Unit,
+    onRequestSmsPermission: () -> Unit,
+    onAddBankSmsRule: () -> Unit,
+    onEditBankSmsRule: (BankSmsRule) -> Unit,
+    onToggleBankSmsRuleEnabled: (BankSmsRule, Boolean) -> Unit,
+    onDeleteBankSmsRule: (String) -> Unit,
+    onOpenTestBankSmsSheet: () -> Unit,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onJumpToCurrentMonth: () -> Unit,
@@ -351,6 +363,10 @@ fun FinoraNavHost(
                 isDriveBusy = isDriveBusy,
                 isCheckingUpdate = isCheckingUpdate,
                 availableUpdate = availableUpdate,
+                bankSmsAutoEnabled = bankSmsAutoEnabled,
+                hasSmsPermission = hasSmsPermission,
+                bankSmsRules = bankSmsRules,
+                bankSmsImportedCount = bankSmsImportedCount,
                 onRequestNotificationPermission = onRequestNotificationPermission,
                 onPreviousMonth = onPreviousMonth,
                 onNextMonth = onNextMonth,
@@ -367,6 +383,13 @@ fun FinoraNavHost(
                 onThemePaletteSelected = onThemePaletteSelected,
                 onCornerStyleSelected = onCornerStyleSelected,
                 onHideBalancesChanged = onHideBalancesChanged,
+                onToggleBankSmsAutoEnabled = onToggleBankSmsAutoEnabled,
+                onRequestSmsPermission = onRequestSmsPermission,
+                onAddBankSmsRule = onAddBankSmsRule,
+                onEditBankSmsRule = onEditBankSmsRule,
+                onToggleBankSmsRuleEnabled = onToggleBankSmsRuleEnabled,
+                onDeleteBankSmsRule = onDeleteBankSmsRule,
+                onOpenTestBankSmsSheet = onOpenTestBankSmsSheet,
                 onToggleMidnightAutoBackup = onToggleMidnightAutoBackup,
                 onBackupNowToDrive = onBackupNowToDrive,
                 onRestoreFromDrive = onRestoreFromDrive,

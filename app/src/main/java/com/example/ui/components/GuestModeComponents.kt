@@ -127,9 +127,9 @@ fun GuestRegistrationSheet(
                     )
                     Text(
                         text = if (isEn) {
-                            "No SMS code is sent. Your finances stay saved on your device."
+                            "Enter your details once so your finances stay saved on your device."
                         } else {
-                            "بدون ارسال پیامک تایید؛ اطلاعات مالی شما روی دستگاه ذخیره می‌ماند."
+                            "مشخصات خود را وارد کنید تا اطلاعات مالی شما روی دستگاه ذخیره بماند."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -164,7 +164,7 @@ fun GuestRegistrationSheet(
                     phoneNumber = it.take(25)
                     validationError = null
                 },
-                label = { Text(if (isEn) "Mobile number (no SMS) *" else "شماره موبایل (بدون ارسال پیامک) *") },
+                label = { Text(if (isEn) "Mobile number *" else "شماره موبایل *") },
                 placeholder = { Text(if (isEn) "e.g. 09123456789" else "مثلاً 09123456789") },
                 leadingIcon = {
                     Icon(

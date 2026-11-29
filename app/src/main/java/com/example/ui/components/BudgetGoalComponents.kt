@@ -534,6 +534,7 @@ fun OverallBudgetEditorSheet(
     var limitInput by remember { mutableStateOf(existingBudget?.limitAmount?.toString() ?: "") }
     var selectedThreshold by remember { mutableIntStateOf(initialThresholdPercent) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     val parsedLimit = PersianCalendarUtils.toEnglishDigits(limitInput)
         .filter { it.isDigit() }
@@ -602,7 +603,7 @@ fun OverallBudgetEditorSheet(
                 }
                 if (existingBudget != null && onDelete != null) {
                     IconButton(
-                        onClick = { onDelete(existingBudget.id) },
+                        onClick = { showDeleteConfirm = true },
                         enabled = !isSubmitting,
                         modifier = Modifier.testTag("delete_overall_budget_button")
                     ) {
@@ -806,5 +807,17 @@ fun OverallBudgetEditorSheet(
             }
             Spacer(modifier = Modifier.height(20.dp))
         }
+    }
+
+    if (showDeleteConfirm && existingBudget != null && onDelete != null) {
+        DeleteConfirmationDialog(
+            title = "حذف بودجه کل ماه",
+            message = "آیا از حذف سقف بودجه کل ماه مطمئن هستید؟",
+            onConfirm = {
+                showDeleteConfirm = false
+                onDelete(existingBudget.id)
+            },
+            onDismiss = { showDeleteConfirm = false }
+        )
     }
 }

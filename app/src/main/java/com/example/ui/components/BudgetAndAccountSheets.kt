@@ -230,6 +230,7 @@ fun AccountEditorSheet(
     var balanceInput by remember { mutableStateOf(existingAccount?.initialBalance?.toString() ?: "0") }
     var selectedColorHex by remember { mutableStateOf(existingAccount?.colorHex ?: swatchHexes.first()) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     val parsedBalance = PersianCalendarUtils.toEnglishDigits(balanceInput)
         .filter { it.isDigit() || it == '-' }
@@ -261,7 +262,7 @@ fun AccountEditorSheet(
                 )
                 if (existingAccount != null && onDelete != null) {
                     IconButton(
-                        onClick = { onDelete(existingAccount.id) },
+                        onClick = { showDeleteConfirm = true },
                         enabled = !isSubmitting
                     ) {
                         Icon(
@@ -401,5 +402,17 @@ fun AccountEditorSheet(
             }
             Spacer(modifier = Modifier.height(20.dp))
         }
+    }
+
+    if (showDeleteConfirm && existingAccount != null && onDelete != null) {
+        DeleteConfirmationDialog(
+            title = "حذف حساب",
+            message = "آیا از حذف حساب «${existingAccount.name}» مطمئن هستید؟ این عمل قابل بازگشت نیست.",
+            onConfirm = {
+                showDeleteConfirm = false
+                onDelete(existingAccount.id)
+            },
+            onDismiss = { showDeleteConfirm = false }
+        )
     }
 }

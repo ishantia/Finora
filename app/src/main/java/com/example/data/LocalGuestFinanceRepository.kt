@@ -576,5 +576,16 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
         private const val KEY_ACCOUNTS = "guest_accounts"
         private const val KEY_TRANSACTIONS = "guest_transactions"
         private const val KEY_BUDGETS = "guest_budgets"
+
+        @Volatile
+        private var instance: LocalGuestFinanceRepository? = null
+
+        fun getInstance(context: Context): LocalGuestFinanceRepository {
+            return instance ?: synchronized(this) {
+                instance ?: LocalGuestFinanceRepository(context.applicationContext).also {
+                    instance = it
+                }
+            }
+        }
     }
 }
