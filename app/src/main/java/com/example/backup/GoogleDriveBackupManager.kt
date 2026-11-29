@@ -1,8 +1,9 @@
 package com.example.backup
 
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.util.Log
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -17,42 +18,25 @@ import com.example.model.AccountType
 import com.example.model.CurrencyUnit
 import com.example.model.TransactionType
 import com.example.viewmodel.FinanceUiState
-import com.google.android.gms.auth.api.identity.AuthorizationRequest
-import com.google.android.gms.auth.api.identity.AuthorizationResult
-import com.google.android.gms.auth.api.identity.Identity
-import com.google.android.gms.common.api.Scope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 data class DriveBackupStatus(
     val autoBackupEnabled: Boolean,
     val isDriveConnected: Boolean,
+    val targetDisplayName: String,
     val lastBackupEpochMillis: Long,
     val lastStatusMessage: String
 )
-
-sealed interface DriveAuthState {
-    data class Authorized(val accessToken: String) : DriveAuthState
-    data class NeedsUserConsent(val pendingIntent: PendingIntent) : DriveAuthState
-    data class Failed(val message: String) : DriveAuthState
-}
 
 data class RestoreSummary(
     val accountsRestored: Int,
@@ -61,37 +45,58 @@ data class RestoreSummary(
     val goalsRestored: Int
 )
 
+/**
+ * Manages Finora automatic daily midnight backups (00:15 AM) and manual backup/restore.
+ *
+ * Uses Android's native Storage Access Framework (SAF) with persistable URI permissions so users
+ * can select Google Drive directly in the Android system picker (or device storage) with ZERO
+ * Google OAuth 403 unverified-app errors and zero broad storage permissions.
+ */
 object GoogleDriveBackupManager {
-    private const val TAG = "DriveBackup"
+    private const val TAG = "FinoraBackup"
     private const val PREFS_NAME = "finora_drive_backup_prefs"
     private const val KEY_AUTO_ENABLED = "auto_backup_enabled"
-    private const val KEY_CONNECTED = "drive_connected"
+    private const val KEY_BACKUP_URI = "backup_target_uri"
+    private const val KEY_BACKUP_DISPLAY_NAME = "backup_target_display_name"
     private const val KEY_LAST_BACKUP_MS = "last_backup_ms"
     private const val KEY_LAST_STATUS = "last_backup_status"
     private const val SNAPSHOT_FILE_NAME = "finora_latest_snapshot.json"
-    private const val DRIVE_BACKUP_FILE_NAME = "finora_backup.json"
     private const val WORK_NAME = "finora_midnight_drive_backup"
-    private const val DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
-
-    private val httpClient by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(25, TimeUnit.SECONDS)
-            .readTimeout(35, TimeUnit.SECONDS)
-            .writeTimeout(35, TimeUnit.SECONDS)
-            .build()
-    }
+    const val DEFAULT_BACKUP_FILE_NAME = "Finora-Backup.json"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun loadStatus(context: Context): DriveBackupStatus {
         val p = prefs(context)
+        val uriStr = p.getString(KEY_BACKUP_URI, "")?.trim().orEmpty()
+        val displayName = p.getString(KEY_BACKUP_DISPLAY_NAME, "")?.trim().orEmpty()
         return DriveBackupStatus(
             autoBackupEnabled = p.getBoolean(KEY_AUTO_ENABLED, false),
-            isDriveConnected = p.getBoolean(KEY_CONNECTED, false),
+            isDriveConnected = uriStr.isNotEmpty(),
+            targetDisplayName = displayName.ifEmpty { DEFAULT_BACKUP_FILE_NAME },
             lastBackupEpochMillis = p.getLong(KEY_LAST_BACKUP_MS, 0L),
             lastStatusMessage = p.getString(KEY_LAST_STATUS, "") ?: ""
         )
+    }
+
+    fun getSavedBackupUri(context: Context): Uri? {
+        val raw = prefs(context).getString(KEY_BACKUP_URI, null)?.trim()
+        return if (raw.isNullOrEmpty()) null else runCatching { Uri.parse(raw) }.getOrNull()
+    }
+
+    fun saveBackupTargetUri(context: Context, uri: Uri) {
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, flags)
+        }.onFailure { err ->
+            Log.w(TAG, "Persistable URI permission not supported by provider (immediate backup still works)", err)
+        }
+        val fileName = resolveDisplayName(context, uri)
+        prefs(context).edit()
+            .putString(KEY_BACKUP_URI, uri.toString())
+            .putString(KEY_BACKUP_DISPLAY_NAME, fileName)
+            .apply()
     }
 
     fun setAutoBackupEnabled(context: Context, enabled: Boolean) {
@@ -119,7 +124,7 @@ object GoogleDriveBackupManager {
             ExistingPeriodicWorkPolicy.UPDATE,
             request
         )
-        Log.d(TAG, "Scheduled daily midnight Drive backup; next run in ${initialDelayMillis / 60000} min")
+        Log.d(TAG, "Scheduled daily midnight backup; next run in ${initialDelayMillis / 60000} min")
     }
 
     fun cancelMidnightBackup(context: Context) {
@@ -146,7 +151,7 @@ object GoogleDriveBackupManager {
 
     /**
      * Persists an up-to-date JSON snapshot on internal storage so the midnight WorkManager worker
-     * always has the latest complete ledger ready to upload to Google Drive.
+     * always has the latest complete ledger ready to write.
      */
     fun cacheLocalSnapshot(
         context: Context,
@@ -243,112 +248,46 @@ object GoogleDriveBackupManager {
         return root.toString(2)
     }
 
-    suspend fun requestDriveAuthorization(context: Context): DriveAuthState = withContext(Dispatchers.IO) {
-        try {
-            val request = AuthorizationRequest.builder()
-                .setRequestedScopes(listOf(Scope(DRIVE_FILE_SCOPE)))
-                .build()
-            val result = awaitAuthorization(context, request)
-            if (result.hasResolution()) {
-                val pendingIntent = result.pendingIntent
-                if (pendingIntent != null) {
-                    DriveAuthState.NeedsUserConsent(pendingIntent)
-                } else {
-                    DriveAuthState.Failed("نیاز به تأیید دسترسی گوگل درایو وجود دارد.")
-                }
-            } else {
-                val token = result.accessToken
-                if (!token.isNullOrBlank()) {
-                    prefs(context).edit().putBoolean(KEY_CONNECTED, true).apply()
-                    DriveAuthState.Authorized(token)
-                } else {
-                    DriveAuthState.Failed("توکن دسترسی گوگل درایو دریافت نشد.")
-                }
-            }
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (e: Exception) {
-            Log.e(TAG, "Drive authorization failed", e)
-            DriveAuthState.Failed(e.localizedMessage ?: "خطا در اتصال به گوگل درایو")
-        }
-    }
-
-    fun extractTokenFromConsentResult(context: Context, resultData: Intent?): Result<String> {
-        return try {
-            val authResult = Identity.getAuthorizationClient(context)
-                .getAuthorizationResultFromIntent(resultData)
-            val token = authResult.accessToken
-            if (!token.isNullOrBlank()) {
-                prefs(context).edit().putBoolean(KEY_CONNECTED, true).apply()
-                Result.success(token)
-            } else {
-                Result.failure(IllegalStateException("دسترسی گوگل درایو تأیید نشد."))
-            }
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
-    suspend fun uploadBackupToDrive(
+    suspend fun writeBackupToUri(
         context: Context,
-        accessToken: String,
+        uri: Uri,
         backupJson: String
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val existingFileId = findBackupFileId(accessToken)
-            val success = if (existingFileId != null) {
-                updateExistingDriveFile(accessToken, existingFileId, backupJson)
-            } else {
-                createNewDriveFile(accessToken, backupJson)
+            val out = context.contentResolver.openOutputStream(uri, "wt")
+                ?: context.contentResolver.openOutputStream(uri)
+                ?: return@withContext Result.failure(IllegalStateException("امکان نوشتن در فایل انتخاب‌شده وجود ندارد."))
+            out.use { stream ->
+                stream.write(backupJson.toByteArray(Charsets.UTF_8))
+                stream.flush()
             }
-            if (success) {
-                val now = System.currentTimeMillis()
-                prefs(context).edit()
-                    .putBoolean(KEY_CONNECTED, true)
-                    .putLong(KEY_LAST_BACKUP_MS, now)
-                    .putString(KEY_LAST_STATUS, "بکاپ با موفقیت در گوگل درایو ذخیره شد")
-                    .apply()
-                Result.success(Unit)
-            } else {
-                prefs(context).edit()
-                    .putString(KEY_LAST_STATUS, "خطا در آپلود فایل بکاپ")
-                    .apply()
-                Result.failure(IllegalStateException("آپلود بکاپ به گوگل درایو ناموفق بود."))
-            }
+            val now = System.currentTimeMillis()
+            prefs(context).edit()
+                .putLong(KEY_LAST_BACKUP_MS, now)
+                .putString(KEY_LAST_STATUS, "بکاپ با موفقیت ذخیره شد (${formatTimestamp(now)})")
+                .apply()
+            Result.success(Unit)
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
-            Log.e(TAG, "Drive backup upload error", e)
+            Log.e(TAG, "Failed writing backup to URI", e)
             prefs(context).edit()
-                .putString(KEY_LAST_STATUS, e.localizedMessage ?: "خطای شبکه در بکاپ")
+                .putString(KEY_LAST_STATUS, "خطا در ذخیره بکاپ: ${e.localizedMessage ?: "دسترسی به فایل منقضی شده"}")
                 .apply()
             Result.failure(e)
         }
     }
 
-    suspend fun downloadAndRestoreLatestBackup(
+    suspend fun restoreBackupFromUri(
         context: Context,
-        accessToken: String,
+        uri: Uri,
         userId: String,
         dataSource: FinanceDataSource
     ): Result<RestoreSummary> = withContext(Dispatchers.IO) {
         try {
-            val fileId = findBackupFileId(accessToken)
-                ?: return@withContext Result.failure(IllegalStateException("فایل بکاپی در گوگل درایو شما یافت نشد."))
-
-            val request = Request.Builder()
-                .url("https://www.googleapis.com/drive/v3/files/$fileId?alt=media")
-                .header("Authorization", "Bearer $accessToken")
-                .get()
-                .build()
-
-            val bodyStr = httpClient.newCall(request).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    return@withContext Result.failure(IllegalStateException("دانلود بکاپ ناموفق بود (کد ${resp.code})"))
-                }
-                resp.body?.string()
-                    ?: return@withContext Result.failure(IllegalStateException("فایل بکاپ خالی است."))
-            }
+            val bodyStr = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+                it.readText()
+            } ?: return@withContext Result.failure(IllegalStateException("امکان خواندن فایل بکاپ وجود ندارد."))
 
             val root = JSONObject(bodyStr)
             var accountsCount = 0
@@ -419,7 +358,7 @@ object GoogleDriveBackupManager {
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
-            Log.e(TAG, "Drive restore error", e)
+            Log.e(TAG, "Backup restore error", e)
             Result.failure(e)
         }
     }
@@ -434,110 +373,28 @@ object GoogleDriveBackupManager {
             return true
         }
 
-        val authState = requestDriveAuthorization(context)
-        return when (authState) {
-            is DriveAuthState.Authorized -> {
-                val json = snapshotFile.readText(Charsets.UTF_8)
-                uploadBackupToDrive(context, authState.accessToken, json).isSuccess
-            }
-            is DriveAuthState.NeedsUserConsent -> {
-                prefs(context).edit()
-                    .putString(KEY_LAST_STATUS, "نیاز به تأیید مجدد دسترسی گوگل درایو در تنظیمات")
-                    .apply()
-                false
-            }
-            is DriveAuthState.Failed -> {
-                prefs(context).edit()
-                    .putString(KEY_LAST_STATUS, authState.message)
-                    .apply()
-                false
-            }
+        val targetUri = getSavedBackupUri(context)
+        if (targetUri == null) {
+            prefs(context).edit()
+                .putString(KEY_LAST_STATUS, "مسیر فایل بکاپ انتخاب نشده است (از تنظیمات مسیر را انتخاب کنید)")
+                .apply()
+            return true
         }
+
+        val json = snapshotFile.readText(Charsets.UTF_8)
+        return writeBackupToUri(context, targetUri, json).isSuccess
     }
 
-    private fun findBackupFileId(accessToken: String): String? {
-        val q = URLEncoder.encode(
-            "name='$DRIVE_BACKUP_FILE_NAME' and trashed=false",
-            "UTF-8"
-        )
-        val url = "https://www.googleapis.com/drive/v3/files?q=$q&fields=files(id,name,modifiedTime)&pageSize=1"
-        val req = Request.Builder()
-            .url(url)
-            .header("Authorization", "Bearer $accessToken")
-            .get()
-            .build()
-        httpClient.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return null
-            val body = resp.body?.string() ?: return null
-            val files = JSONObject(body).optJSONArray("files") ?: return null
-            if (files.length() == 0) return null
-            return files.optJSONObject(0)?.optString("id")?.takeIf { it.isNotBlank() }
-        }
-    }
-
-    private fun updateExistingDriveFile(
-        accessToken: String,
-        fileId: String,
-        backupJson: String
-    ): Boolean {
-        val body = backupJson.toRequestBody("application/json; charset=utf-8".toMediaType())
-        val req = Request.Builder()
-            .url("https://www.googleapis.com/upload/drive/v3/files/$fileId?uploadType=media")
-            .header("Authorization", "Bearer $accessToken")
-            .patch(body)
-            .build()
-        httpClient.newCall(req).execute().use { resp ->
-            return resp.isSuccessful
-        }
-    }
-
-    private fun createNewDriveFile(
-        accessToken: String,
-        backupJson: String
-    ): Boolean {
-        val boundary = "finora_backup_boundary_${System.currentTimeMillis()}"
-        val metadataJson = JSONObject().apply {
-            put("name", DRIVE_BACKUP_FILE_NAME)
-            put("mimeType", "application/json")
-            put("description", "Finora Automatic Personal Finance Backup")
-        }.toString()
-
-        val multipartPayload = buildString {
-            append("--").append(boundary).append("\r\n")
-            append("Content-Type: application/json; charset=UTF-8\r\n\r\n")
-            append(metadataJson).append("\r\n")
-            append("--").append(boundary).append("\r\n")
-            append("Content-Type: application/json; charset=UTF-8\r\n\r\n")
-            append(backupJson).append("\r\n")
-            append("--").append(boundary).append("--")
-        }
-
-        val req = Request.Builder()
-            .url("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart")
-            .header("Authorization", "Bearer $accessToken")
-            .post(
-                multipartPayload.toRequestBody(
-                    "multipart/related; boundary=$boundary".toMediaType()
-                )
-            )
-            .build()
-        httpClient.newCall(req).execute().use { resp ->
-            return resp.isSuccessful
-        }
-    }
-
-    private suspend fun awaitAuthorization(
-        context: Context,
-        request: AuthorizationRequest
-    ): AuthorizationResult = suspendCancellableCoroutine { cont ->
-        Identity.getAuthorizationClient(context)
-            .authorize(request)
-            .addOnSuccessListener { result ->
-                if (cont.isActive) cont.resume(result)
-            }
-            .addOnFailureListener { e ->
-                if (cont.isActive) cont.resumeWithException(e)
-            }
+    private fun resolveDisplayName(context: Context, uri: Uri): String {
+        return runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0) cursor.getString(idx) else null
+                    } else null
+                }
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: DEFAULT_BACKUP_FILE_NAME
     }
 
     fun formatTimestamp(epochMillis: Long): String {

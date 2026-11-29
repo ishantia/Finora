@@ -1,7 +1,6 @@
 package com.example
 
 import android.Manifest
-import android.app.Activity
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -9,7 +8,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -88,7 +86,6 @@ import com.example.ai.AiFinancialAdvisor
 import com.example.ai.configureAppCheck
 import com.example.auth.isFirebaseConfigured
 import com.example.auth.signOutUser
-import com.example.backup.DriveAuthState
 import com.example.backup.GoogleDriveBackupManager
 import com.example.data.FinanceDataSource
 import com.example.data.FinanceRepository
@@ -407,67 +404,43 @@ private fun AuthenticatedFinanceApp(
     var aiStreamAnswer by remember { mutableStateOf("") }
     var aiStreamError by remember { mutableStateOf<String?>(null) }
 
-    // Google Drive Automatic Midnight Backup
+    // Google Drive / Device Automatic Midnight Backup (Zero OAuth 403 via Android SAF)
     var driveStatus by remember { mutableStateOf(GoogleDriveBackupManager.loadStatus(context)) }
     var isDriveBusy by remember { mutableStateOf(false) }
     var pendingDriveAction by remember { mutableStateOf(PendingDriveAction.NONE) }
 
-    val executeDriveActionWithToken: (String, PendingDriveAction) -> Unit = { accessToken, action ->
+    val performBackupToUri: (android.net.Uri, Boolean) -> Unit = { targetUri, enableMidnightSchedule ->
         val readyState = uiState as? FinanceUiState.Ready
         scope.launch {
             isDriveBusy = true
-            when (action) {
-                PendingDriveAction.BACKUP_NOW -> {
-                    if (readyState != null) {
-                        val json = GoogleDriveBackupManager.buildBackupJson(context, currentUserId, readyState)
-                        GoogleDriveBackupManager.uploadBackupToDrive(context, accessToken, json)
-                            .onSuccess {
-                                viewModel.showFeedback(
-                                    if (customization.language == AppLanguage.EN) {
-                                        "Backup uploaded to Google Drive successfully"
-                                    } else {
-                                        "بکاپ اطلاعات با موفقیت در گوگل درایو ذخیره شد"
-                                    }
-                                )
-                            }
-                            .onFailure { err ->
-                                viewModel.showFeedback(err.localizedMessage ?: "خطا در آپلود بکاپ گوگل درایو")
-                            }
-                    }
-                }
-                PendingDriveAction.RESTORE -> {
-                    GoogleDriveBackupManager.downloadAndRestoreLatestBackup(
-                        context = context,
-                        accessToken = accessToken,
-                        userId = currentUserId,
-                        dataSource = dataSourceForSession
-                    ).onSuccess { summary ->
-                        savingsGoals = savingsGoalsStore.loadGoals(currentUserId)
+            GoogleDriveBackupManager.saveBackupTargetUri(context, targetUri)
+            if (enableMidnightSchedule) {
+                GoogleDriveBackupManager.setAutoBackupEnabled(context, true)
+            }
+            if (readyState != null) {
+                GoogleDriveBackupManager.cacheLocalSnapshot(context, currentUserId, readyState)
+                val json = GoogleDriveBackupManager.buildBackupJson(context, currentUserId, readyState)
+                GoogleDriveBackupManager.writeBackupToUri(context, targetUri, json)
+                    .onSuccess {
                         viewModel.showFeedback(
-                            if (customization.language == AppLanguage.EN) {
-                                "Restored ${summary.transactionsRestored} transactions & ${summary.accountsRestored} accounts"
+                            if (enableMidnightSchedule) {
+                                if (customization.language == AppLanguage.EN) {
+                                    "Backup saved & daily 00:15 midnight auto-backup enabled"
+                                } else {
+                                    "بکاپ ذخیره شد و بکاپ خودکار بامداد (۰۰:۱۵) فعال گردید"
+                                }
                             } else {
-                                "بازیابی انجام شد: ${summary.transactionsRestored} تراکنش و ${summary.accountsRestored} حساب"
+                                if (customization.language == AppLanguage.EN) {
+                                    "Backup file saved successfully"
+                                } else {
+                                    "بکاپ با موفقیت در مسیر انتخابی ذخیره شد"
+                                }
                             }
                         )
-                    }.onFailure { err ->
-                        viewModel.showFeedback(err.localizedMessage ?: "خطا در بازیابی از گوگل درایو")
                     }
-                }
-                PendingDriveAction.ENABLE_AUTO_BACKUP -> {
-                    GoogleDriveBackupManager.setAutoBackupEnabled(context, true)
-                    if (readyState != null) {
-                        GoogleDriveBackupManager.cacheLocalSnapshot(context, currentUserId, readyState)
+                    .onFailure { err ->
+                        viewModel.showFeedback(err.localizedMessage ?: "خطا در ذخیره فایل بکاپ")
                     }
-                    viewModel.showFeedback(
-                        if (customization.language == AppLanguage.EN) {
-                            "Daily automatic midnight Google Drive backup enabled (00:15)"
-                        } else {
-                            "بکاپ خودکار روزانه در گوگل درایو (ساعت ۰۰:۱۵ بامداد) فعال شد"
-                        }
-                    )
-                }
-                PendingDriveAction.NONE -> Unit
             }
             driveStatus = GoogleDriveBackupManager.loadStatus(context)
             isDriveBusy = false
@@ -475,58 +448,100 @@ private fun AuthenticatedFinanceApp(
         }
     }
 
-    val driveConsentLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartIntentSenderForResult()
-    ) { result ->
+    val createBackupDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
         val action = pendingDriveAction
-        if (result.resultCode == Activity.RESULT_OK) {
-            GoogleDriveBackupManager.extractTokenFromConsentResult(context, result.data)
-                .onSuccess { token ->
-                    executeDriveActionWithToken(token, action)
-                }
-                .onFailure { err ->
-                    isDriveBusy = false
-                    pendingDriveAction = PendingDriveAction.NONE
-                    viewModel.showFeedback(err.localizedMessage ?: "تأیید دسترسی گوگل درایو ناموفق بود")
-                }
+        if (uri != null) {
+            performBackupToUri(uri, action == PendingDriveAction.ENABLE_AUTO_BACKUP)
         } else {
             isDriveBusy = false
             pendingDriveAction = PendingDriveAction.NONE
-            viewModel.showFeedback(
-                if (customization.language == AppLanguage.EN) {
-                    "Google Drive authorization was cancelled"
-                } else {
-                    "دسترسی به گوگل درایو لغو شد"
+        }
+    }
+
+    val openBackupDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                isDriveBusy = true
+                GoogleDriveBackupManager.restoreBackupFromUri(
+                    context = context,
+                    uri = uri,
+                    userId = currentUserId,
+                    dataSource = dataSourceForSession
+                ).onSuccess { summary ->
+                    savingsGoals = savingsGoalsStore.loadGoals(currentUserId)
+                    viewModel.showFeedback(
+                        if (customization.language == AppLanguage.EN) {
+                            "Restored ${summary.transactionsRestored} transactions & ${summary.accountsRestored} accounts"
+                        } else {
+                            "بازیابی انجام شد: ${summary.transactionsRestored} تراکنش و ${summary.accountsRestored} حساب"
+                        }
+                    )
+                }.onFailure { err ->
+                    viewModel.showFeedback(err.localizedMessage ?: "خطا در بازیابی فایل بکاپ")
                 }
-            )
+                isDriveBusy = false
+                pendingDriveAction = PendingDriveAction.NONE
+            }
+        } else {
+            isDriveBusy = false
+            pendingDriveAction = PendingDriveAction.NONE
         }
     }
 
     val triggerDriveAction: (PendingDriveAction) -> Unit = { action ->
-        scope.launch {
-            isDriveBusy = true
-            pendingDriveAction = action
-            when (val authState = GoogleDriveBackupManager.requestDriveAuthorization(context)) {
-                is DriveAuthState.Authorized -> {
-                    executeDriveActionWithToken(authState.accessToken, action)
-                }
-                is DriveAuthState.NeedsUserConsent -> {
-                    try {
-                        driveConsentLauncher.launch(
-                            IntentSenderRequest.Builder(authState.pendingIntent.intentSender).build()
-                        )
-                    } catch (e: Exception) {
-                        isDriveBusy = false
-                        pendingDriveAction = PendingDriveAction.NONE
-                        viewModel.showFeedback(e.localizedMessage ?: "خطا در باز کردن صفحه تأیید گوگل درایو")
+        pendingDriveAction = action
+        when (action) {
+            PendingDriveAction.BACKUP_NOW -> {
+                val savedUri = GoogleDriveBackupManager.getSavedBackupUri(context)
+                if (savedUri != null) {
+                    val readyState = uiState as? FinanceUiState.Ready
+                    scope.launch {
+                        isDriveBusy = true
+                        val json = readyState?.let {
+                            GoogleDriveBackupManager.buildBackupJson(context, currentUserId, it)
+                        }
+                        val writeResult = if (json != null) {
+                            GoogleDriveBackupManager.writeBackupToUri(context, savedUri, json)
+                        } else {
+                            Result.failure(IllegalStateException("داده‌ای آماده نیست"))
+                        }
+                        if (writeResult.isSuccess) {
+                            driveStatus = GoogleDriveBackupManager.loadStatus(context)
+                            isDriveBusy = false
+                            pendingDriveAction = PendingDriveAction.NONE
+                            viewModel.showFeedback(
+                                if (customization.language == AppLanguage.EN) {
+                                    "Backup updated successfully"
+                                } else {
+                                    "فایل بکاپ با موفقیت بروزرسانی شد"
+                                }
+                            )
+                        } else {
+                            // Permission expired or file moved -> ask user to pick file location again
+                            isDriveBusy = false
+                            createBackupDocumentLauncher.launch(GoogleDriveBackupManager.DEFAULT_BACKUP_FILE_NAME)
+                        }
                     }
-                }
-                is DriveAuthState.Failed -> {
-                    isDriveBusy = false
-                    pendingDriveAction = PendingDriveAction.NONE
-                    viewModel.showFeedback(authState.message)
+                } else {
+                    createBackupDocumentLauncher.launch(GoogleDriveBackupManager.DEFAULT_BACKUP_FILE_NAME)
                 }
             }
+            PendingDriveAction.ENABLE_AUTO_BACKUP -> {
+                val savedUri = GoogleDriveBackupManager.getSavedBackupUri(context)
+                if (savedUri != null) {
+                    performBackupToUri(savedUri, true)
+                } else {
+                    createBackupDocumentLauncher.launch(GoogleDriveBackupManager.DEFAULT_BACKUP_FILE_NAME)
+                }
+            }
+            PendingDriveAction.RESTORE -> {
+                openBackupDocumentLauncher.launch(arrayOf("application/json", "*/*"))
+            }
+            PendingDriveAction.NONE -> Unit
         }
     }
 

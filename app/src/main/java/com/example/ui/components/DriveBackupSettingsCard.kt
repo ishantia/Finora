@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -65,7 +66,7 @@ fun DriveBackupAndUpdatesSection(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Google Drive Automatic Midnight Backup Card
+        // 1. Automatic Midnight Backup Card (Google Drive / Device via native Android picker — Zero OAuth 403)
         Surface(
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -97,9 +98,13 @@ fun DriveBackupAndUpdatesSection(
                         Text(
                             text = if (driveStatus.lastBackupEpochMillis > 0L) {
                                 val ts = GoogleDriveBackupManager.formatTimestamp(driveStatus.lastBackupEpochMillis)
-                                if (isEn) "Last backup: $ts" else "آخرین بکاپ: $ts"
+                                if (isEn) "File: ${driveStatus.targetDisplayName} • $ts" else "فایل: ${driveStatus.targetDisplayName} • $ts"
                             } else {
-                                if (isEn) "Back up accounts, transactions, budgets & goals to your own Drive" else "ذخیره خودکار حساب‌ها، تراکنش‌ها، بودجه و اهداف در گوگل درایو شخصی شما"
+                                if (isEn) {
+                                    "Choose Google Drive (or device storage) in the Android picker — zero verification errors."
+                                } else {
+                                    "در پنجره انتخاب فایل اندروید، مستقیم Google Drive (یا حافظه گوشی) را انتخاب کنید؛ بدون خطای ۴۰۳."
+                                }
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -139,7 +144,11 @@ fun DriveBackupAndUpdatesSection(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = if (isEn) "Runs automatically every night when connected" else "هر شب بامداد به‌صورت خودکار در گوگل درایو ذخیره می‌شود",
+                                    text = if (driveStatus.isDriveConnected) {
+                                        if (isEn) "Auto-updates ${driveStatus.targetDisplayName} every night" else "هر شب بامداد فایل ${driveStatus.targetDisplayName} را خودکار بروزرسانی می‌کند"
+                                    } else {
+                                        if (isEn) "Tap to choose your Google Drive backup file" else "برای انتخاب فایل در گوگل درایو و فعال‌سازی لمس کنید"
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -183,12 +192,18 @@ fun DriveBackupAndUpdatesSection(
                             )
                         } else {
                             Icon(
-                                imageVector = Icons.Rounded.CloudUpload,
+                                imageVector = if (driveStatus.isDriveConnected) Icons.Rounded.CloudUpload else Icons.Rounded.FolderOpen,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (isEn) "Backup Now" else "بکاپ اکنون")
+                            Text(
+                                if (driveStatus.isDriveConnected) {
+                                    if (isEn) "Backup Now" else "بکاپ اکنون"
+                                } else {
+                                    if (isEn) "Save to Drive" else "ذخیره در درایو"
+                                }
+                            )
                         }
                     }
                     OutlinedButton(
@@ -206,7 +221,7 @@ fun DriveBackupAndUpdatesSection(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (isEn) "Restore" else "بازیابی")
+                        Text(if (isEn) "Restore" else "بازیابی فایل")
                     }
                 }
             }

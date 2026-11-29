@@ -16,8 +16,8 @@ android {
     applicationId = "ir.ishantia.finora"
     minSdk = 24
     targetSdk = 36
-    versionCode = 4
-    versionName = "1.3"
+    versionCode = 5
+    versionName = "1.3.1"
 
     val githubRepo = System.getenv("GITHUB_REPOSITORY") ?: ""
     buildConfigField("String", "GITHUB_REPO", "\"$githubRepo\"")
@@ -135,7 +135,7 @@ dependencies {
   // implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
   implementation(libs.androidx.work.runtime.ktx)
-  implementation(libs.play.services.auth)
+  // implementation(libs.play.services.auth)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
