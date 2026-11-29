@@ -16,8 +16,8 @@ android {
     applicationId = "ir.ishantia.finora"
     minSdk = 24
     targetSdk = 34
-    versionCode = 8
-    versionName = "1.5.0"
+    versionCode = 9
+    versionName = "1.6.0"
 
     val githubRepo = System.getenv("GITHUB_REPOSITORY") ?: ""
     buildConfigField("String", "GITHUB_REPO", "\"$githubRepo\"")

@@ -143,6 +143,8 @@ fun BudgetsAccountsScreen(
     onRestoreFromDrive: () -> Unit,
     onCheckForUpdates: () -> Unit,
     onDownloadUpdateInBrowser: (AppUpdateInfo) -> Unit,
+    onOpenUpdateDetails: (AppUpdateInfo) -> Unit = onDownloadUpdateInBrowser,
+    onViewWhatsNew: () -> Unit = {},
     onExportCsvClick: () -> Unit,
     onConnectGoogleAccount: () -> Unit,
     onSignOutClick: () -> Unit,
@@ -770,7 +772,9 @@ fun BudgetsAccountsScreen(
                     onBackupNowToDrive = onBackupNowToDrive,
                     onRestoreFromDrive = onRestoreFromDrive,
                     onCheckForUpdates = onCheckForUpdates,
-                    onDownloadUpdateInBrowser = onDownloadUpdateInBrowser
+                    onDownloadUpdateInBrowser = onDownloadUpdateInBrowser,
+                    onOpenUpdateDetails = onOpenUpdateDetails,
+                    onViewWhatsNew = onViewWhatsNew
                 )
             }
         }

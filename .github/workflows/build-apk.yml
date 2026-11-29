@@ -126,29 +126,73 @@ jobs:
           TAG_NAME: ${{ steps.pkg.outputs.tag_name }}
           VERSION_NAME: ${{ steps.pkg.outputs.version_name }}
           VERSION_CODE: ${{ steps.pkg.outputs.version_code }}
-          COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
-          FIRST_LINE_MSG=$(printf '%s' "$COMMIT_MSG" | head -n 1)
-          RELEASE_NOTES="## Finora v${VERSION_NAME} (Release Build ${VERSION_CODE})
+          python3 - <<'PY' > release-notes-body.md
+          import json, os, sys
 
-          **Latest commit:** \`${GITHUB_SHA::7}\` — ${FIRST_LINE_MSG:-Manual build}
+          version = os.environ.get("VERSION_NAME", "").strip()
+          version_code = os.environ.get("VERSION_CODE", "").strip()
+          catalog_path = "app/src/main/assets/release-notes.json"
 
-          ### Signed Release APKs by CPU Architecture
-          - **arm64-v8a** — Recommended for modern 64-bit Android devices (smallest size)
-          - **armeabi-v7a** — For older 32-bit ARM Android devices
-          - **universal** — Works on all Android devices
+          entry = None
+          if os.path.exists(catalog_path):
+              with open(catalog_path, "r", encoding="utf-8") as f:
+                  data = json.load(f)
+              releases = data.get("releases", [])
+              for item in releases:
+                  if str(item.get("version", "")).lstrip("vV") == version.lstrip("vV"):
+                      entry = item
+                      break
+              if entry is None and releases:
+                  entry = dict(releases[0])
+                  entry["version"] = version
 
-          > Inside Finora, the built-in update checker automatically detects your phone's CPU and offers the exact matching APK for direct browser download."
+          lines = [f"## فینورا نسخه {version} (بیلد {version_code})", ""]
+          if entry:
+              summary_fa = (entry.get("summaryFa") or "").strip()
+              if summary_fa:
+                  lines.append(summary_fa)
+                  lines.append("")
+              changes = entry.get("changes") or []
+              if changes:
+                  lines.append("### ✨ تغییرات و امکانات جدید این نسخه")
+                  for ch in changes:
+                      title = (ch.get("titleFa") or "").strip()
+                      desc = (ch.get("descriptionFa") or "").strip()
+                      if title and desc:
+                          lines.append(f"- **{title}**: {desc}")
+                      elif title:
+                          lines.append(f"- **{title}**")
+                  lines.append("")
+              compact_json = json.dumps(entry, ensure_ascii=False, separators=(",", ":"))
+              lines.append("<!-- FINORA_RELEASE_JSON_START")
+              lines.append(compact_json)
+              lines.append("FINORA_RELEASE_JSON_END -->")
+              lines.append("")
+          else:
+              lines.append("بهبود عملکرد، افزایش پایداری و رفع خطاهای جزئی برای تجربه بهتر مدیریت مالی در فینورا.")
+              lines.append("")
+
+          lines.extend([
+              "### 📦 فایل‌های نصب بر اساس معماری پردازنده (Signed Release APKs)",
+              "- **arm64-v8a** — پیشنهادی برای گوشی‌های جدید ۶۴ بیتی (کمترین حجم)",
+              "- **armeabi-v7a** — مناسب برای گوشی‌های قدیمی‌تر ۳۲ بیتی",
+              "- **universal** — قابل نصب روی تمام دستگاه‌های اندرویدی",
+              "",
+              "> سیستم بروزرسانی داخلی فینورا به‌صورت خودکار نوع پردازنده گوشی شما را تشخیص داده و فایل مناسب را پیشنهاد می‌دهد."
+          ])
+          sys.stdout.write("\n".join(lines) + "\n")
+          PY
 
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
             echo "Updating existing release $TAG_NAME..."
             gh release upload "$TAG_NAME" release-apks/*.apk --clobber
-            gh release edit "$TAG_NAME" --title "Finora v${VERSION_NAME}" --notes "$RELEASE_NOTES"
+            gh release edit "$TAG_NAME" --title "Finora v${VERSION_NAME}" --notes-file release-notes-body.md
           else
             echo "Creating new release $TAG_NAME..."
             gh release create "$TAG_NAME" release-apks/*.apk \
               --title "Finora v${VERSION_NAME}" \
-              --notes "$RELEASE_NOTES" \
+              --notes-file release-notes-body.md \
               --target "$GITHUB_SHA"
           fi
 
@@ -164,7 +208,6 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          COMMIT_MSG: ${{ github.event.head_commit.message }}
           VERSION_NAME: ${{ steps.pkg.outputs.version_name }}
           VERSION_CODE: ${{ steps.pkg.outputs.version_code }}
           TAG_NAME: ${{ steps.pkg.outputs.tag_name }}
@@ -183,14 +226,44 @@ jobs:
             exit 1
           fi
 
-          SHORT_SHA="${GITHUB_SHA::7}"
-          FIRST_LINE_MSG=$(printf '%s' "$COMMIT_MSG" | head -n 1 | cut -c1-120)
           RELEASE_URL="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG_NAME}"
-          CAPTION="🚀 Finora v${VERSION_NAME} — Signed Release (Build ${VERSION_CODE})
-          📦 پکیج: ir.ishantia.finora
-          🔖 کامیت: ${SHORT_SHA} (${GITHUB_REF_NAME})
-          📥 ریلیز (arm64 / armv7 / universal): ${RELEASE_URL}
-          📝 ${FIRST_LINE_MSG:-Manual build}"
+          CAPTION=$(VERSION_NAME="$VERSION_NAME" VERSION_CODE="$VERSION_CODE" RELEASE_URL="$RELEASE_URL" python3 - <<'PY'
+          import json, os
+
+          version = os.environ.get("VERSION_NAME", "").strip()
+          version_code = os.environ.get("VERSION_CODE", "").strip()
+          release_url = os.environ.get("RELEASE_URL", "").strip()
+          catalog_path = "app/src/main/assets/release-notes.json"
+
+          entry = None
+          if os.path.exists(catalog_path):
+              with open(catalog_path, "r", encoding="utf-8") as f:
+                  data = json.load(f)
+              for item in data.get("releases", []):
+                  if str(item.get("version", "")).lstrip("vV") == version.lstrip("vV"):
+                      entry = item
+                      break
+
+          parts = [
+              f"🚀 نسخه جدید فینورا v{version} (بیلد {version_code})",
+              "📦 پکیج: ir.ishantia.finora",
+          ]
+          if entry:
+              summary = (entry.get("summaryFa") or "").strip()
+              if summary:
+                  parts.append(f"✨ {summary}")
+              bullets = []
+              for ch in (entry.get("changes") or [])[:4]:
+                  t = (ch.get("titleFa") or "").strip()
+                  if t:
+                      bullets.append(f"• {t}")
+              if bullets:
+                  parts.append("\n".join(bullets))
+          parts.append(f"📥 دانلود نسخه مناسب پردازنده: {release_url}")
+          caption = "\n".join(parts)
+          print(caption[:980])
+          PY
+          )
 
           RESPONSE=$(curl -sS \
             -F "chat_id=${TELEGRAM_CHAT_ID}" \

@@ -1,0 +1,104 @@
+{
+  "releases": [
+    {
+      "version": "1.6.0",
+      "versionCode": 9,
+      "dateFa": "آذر ۱۴۰۵",
+      "dateEn": "Nov 2026",
+      "summaryFa": "نمایش توضیحات شفاف و فارسی امکانات جدید در پاپ‌آپ بروزرسانی، نمایش خودکار لیست تغییرات پس از آپدیت و بهبود تجربه ثبت تراکنش‌ها.",
+      "summaryEn": "Clear localized feature notes before updating, automatic What's New dialog after installing an update, and smoother transaction tracking.",
+      "changes": [
+        {
+          "type": "feature",
+          "titleFa": "توضیحات فارسی امکانات در پاپ‌آپ آپدیت",
+          "descriptionFa": "هنگام انتشار نسخه جدید، به‌جای پیام‌های فنی و انگلیسی، فهرست کامل امکانات اضافه شده و کاربرد دقیق هرکدام به فارسی نمایش داده می‌شود تا قبل از دانلود دقیقاً بدانید چه تغییری کرده است.",
+          "titleEn": "Clear Feature Notes in Update Popup",
+          "descriptionEn": "See user-friendly descriptions of new features and what each change does before downloading an update, instead of raw commit logs."
+        },
+        {
+          "type": "feature",
+          "titleFa": "نمایش خودکار تغییرات پس از بروزرسانی",
+          "descriptionFa": "بلافاصله پس از نصب نسخه جدید، پنجره «تغییرات این نسخه» برایتان باز می‌شود تا سریع با قابلیت‌های تازه آشنا شوید. همچنین هر زمان از بخش تنظیمات می‌توانید تاریخچه تغییرات را ببینید.",
+          "titleEn": "Automatic What's New After Updating",
+          "descriptionEn": "Right after updating Finora, a What's New dialog highlights everything added in the release—and you can revisit release history anytime in Settings."
+        },
+        {
+          "type": "feature",
+          "titleFa": "ثبت خودکار تراکنش از پیامک بانک‌های ایرانی",
+          "descriptionFa": "با افزودن سرشماره بانک (بلوبانک، ملت، ملی، سامان، پاسارگاد، صادرات و...)، پیامک‌های واریز و برداشت به‌صورت هوشمند خوانده شده و بدون نیاز به ثبت دستی به تراکنش‌های شما اضافه می‌شوند.",
+          "titleEn": "Automatic Bank SMS Transaction Tracking",
+          "descriptionEn": "Add your bank's SMS sender so deposits and withdrawals are automatically recognized and recorded without manual entry."
+        },
+        {
+          "type": "improvement",
+          "titleFa": "پنجره تأییدیه پیش از حذف رکوردها",
+          "descriptionFa": "پیش از حذف هر تراکنش، حساب، بودجه یا هدف پس‌انداز از شما تأییدیه گرفته می‌شود تا از پاک شدن تصادفی اطلاعات مالی جلوگیری شود.",
+          "titleEn": "Delete Confirmation Safeguards",
+          "descriptionEn": "Every delete action for transactions, accounts, budgets, or savings goals now asks for confirmation to prevent accidental data loss."
+        },
+        {
+          "type": "improvement",
+          "titleFa": "فرم ثبت تراکنش ساده‌تر و سریع‌تر",
+          "descriptionFa": "گزینه‌های مبلغ پیش‌فرض و متن‌های اضافه حذف شدند تا هنگام وارد کردن مبالغ دخل و خرج فضای تمیزتر و سرعت بالاتری داشته باشید.",
+          "titleEn": "Cleaner Transaction Entry Form",
+          "descriptionEn": "Removed preset amount chips and extra labels for faster, distraction-free amount entry."
+        }
+      ]
+    },
+    {
+      "version": "1.5.0",
+      "versionCode": 8,
+      "dateFa": "آذر ۱۴۰۵",
+      "dateEn": "Nov 2026",
+      "summaryFa": "افزودن موتور هوشمند شناسایی پیامک‌های بانکی و تأییدیه حذف امن رکوردها.",
+      "summaryEn": "Added smart bank SMS parsing for Iranian banks and safer delete confirmations.",
+      "changes": [
+        {
+          "type": "feature",
+          "titleFa": "پشتیبانی هوشمند از قالب پیامک بانک‌ها",
+          "descriptionFa": "شناسایی خودکار مبلغ، نوع تراکنش (واریز یا برداشت) و تبدیل خودکار ریال به تومان برای بانک‌های پرکاربرد ایران.",
+          "titleEn": "Smart Bank SMS Parser",
+          "descriptionEn": "Automatically detects deposit/withdrawal amounts and converts Rial to Toman across major Iranian bank SMS formats."
+        },
+        {
+          "type": "improvement",
+          "titleFa": "ابزار تست پیامک بانکی پیش از فعال‌سازی",
+          "descriptionFa": "می‌توانید متن یک پیامک واقعی بانک را در بخش تست وارد کنید تا پیش از ثبت، نحوه تشخیص مبلغ و دسته‌بندی آن را ببینید.",
+          "titleEn": "Interactive Bank SMS Tester",
+          "descriptionEn": "Paste any real bank SMS to preview how Finora parses its amount and category before importing."
+        }
+      ]
+    },
+    {
+      "version": "1.4.0",
+      "versionCode": 7,
+      "dateFa": "آذر ۱۴۰۵",
+      "dateEn": "Nov 2026",
+      "summaryFa": "پایداری کامل حالت مهمان، حذف داده‌های نمایشی در گزارش‌ها و بهبود خوانایی دکمه‌ها در تمام صفحه‌نمایش‌ها.",
+      "summaryEn": "Persistent guest mode with Google upgrade, real-only financial health scores, and responsive button layouts.",
+      "changes": [
+        {
+          "type": "feature",
+          "titleFa": "حالت مهمان پایدار با انتقال به حساب گوگل",
+          "descriptionFa": "اطلاعات ثبت‌شده در حالت مهمان پس از بستن برنامه حفظ می‌شود و هر زمان بخواهید می‌توانید با اتصال به حساب گوگل، تمام داده‌ها را به فضای ابری منتقل کنید.",
+          "titleEn": "Persistent Guest Mode & Cloud Upgrade",
+          "descriptionEn": "Guest data stays saved across app restarts and migrates seamlessly when you link a Google account."
+        },
+        {
+          "type": "fix",
+          "titleFa": "محاسبه واقعی امتیاز سلامت مالی",
+          "descriptionFa": "حذف مقادیر پیش‌فرض و نمایش امتیاز مالی تنها پس از ثبت تراکنش‌های واقعی شما تا گزارش‌ها کاملاً دقیق باشند.",
+          "titleEn": "Accurate Financial Health Score",
+          "descriptionEn": "Removed placeholder scores so financial health is calculated solely from your real transactions."
+        },
+        {
+          "type": "fix",
+          "titleFa": "اصلاح نمایش متن دکمه‌ها در رزولوشن‌های مختلف",
+          "descriptionFa": "جلوگیری از چندخطی شدن و بیرون‌زدگی متن دکمه‌ها در گوشی‌های مختلف و فونت‌های بزرگ.",
+          "titleEn": "Responsive Single-Line Button Layouts",
+          "descriptionEn": "Prevented button labels from wrapping or clipping across different screen sizes and font scales."
+        }
+      ]
+    }
+  ]
+}

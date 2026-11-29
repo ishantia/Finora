@@ -239,6 +239,8 @@ fun FinoraNavHost(
     onRestoreFromDrive: () -> Unit,
     onCheckForUpdates: () -> Unit,
     onDownloadUpdateInBrowser: (AppUpdateInfo) -> Unit,
+    onOpenUpdateDetails: (AppUpdateInfo) -> Unit,
+    onViewWhatsNew: () -> Unit,
     onQuickAddTransaction: (TransactionType) -> Unit,
     onOpenTransfer: () -> Unit,
     onTransactionClick: (FinanceTransaction) -> Unit,
@@ -395,6 +397,8 @@ fun FinoraNavHost(
                 onRestoreFromDrive = onRestoreFromDrive,
                 onCheckForUpdates = onCheckForUpdates,
                 onDownloadUpdateInBrowser = onDownloadUpdateInBrowser,
+                onOpenUpdateDetails = onOpenUpdateDetails,
+                onViewWhatsNew = onViewWhatsNew,
                 onExportCsvClick = onExportCsvClick,
                 onConnectGoogleAccount = onConnectGoogleAccount,
                 onSignOutClick = onSignOutClick

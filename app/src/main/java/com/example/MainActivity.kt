@@ -119,6 +119,7 @@ import com.example.ui.components.SavingsGoalEditorSheet
 import com.example.ui.components.TestBankSmsSheet
 import com.example.ui.components.TransactionEditorSheet
 import com.example.ui.components.TransferMoneySheet
+import com.example.ui.components.WhatsNewChangelogDialog
 import com.example.ui.screens.AuthScreen
 import com.example.ui.theme.AppThemePalette
 import com.example.ui.theme.CornerStyle
@@ -127,6 +128,8 @@ import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.ThemeMode
 import com.example.update.AppUpdateInfo
 import com.example.update.AppUpdateManager
+import com.example.update.ReleaseChangelog
+import com.example.update.ReleaseNotesCatalog
 import com.example.util.AppCustomizationState
 import com.example.util.AppLanguage
 import com.example.util.AppPreferences
@@ -154,6 +157,8 @@ class MainActivity : ComponentActivity() {
         // STEP 1: Configure Firebase App Check BEFORE setContent, ViewModels, or any Firebase call
         configureAppCheck(this, intent)
         enableEdgeToEdge()
+        // Capture prior install evidence before any first-run preference writes
+        val hadPriorInstall = AppUpdateManager.hasPriorInstallEvidence(applicationContext)
         val appPreferences = AppPreferences(applicationContext)
         setContent {
             var customization by remember { mutableStateOf(appPreferences.load()) }
@@ -171,6 +176,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     AppRoot(
                         appPreferences = appPreferences,
+                        hadPriorInstall = hadPriorInstall,
                         customization = customization,
                         onThemeModeChange = { mode ->
                             appPreferences.setThemeMode(mode)
@@ -209,6 +215,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AppRoot(
     appPreferences: AppPreferences,
+    hadPriorInstall: Boolean,
     customization: AppCustomizationState,
     onThemeModeChange: (ThemeMode) -> Unit,
     onThemePaletteChange: (AppThemePalette) -> Unit,
@@ -290,6 +297,7 @@ private fun AppRoot(
                             userEmail = activeUser.email,
                             isGuestMode = false,
                             guestProfile = null,
+                            hadPriorInstall = hadPriorInstall,
                             customization = customization,
                             onThemeModeChange = onThemeModeChange,
                             onThemePaletteChange = onThemePaletteChange,
@@ -312,6 +320,7 @@ private fun AppRoot(
                         userEmail = null,
                         isGuestMode = true,
                         guestProfile = guestProfile,
+                        hadPriorInstall = hadPriorInstall,
                         customization = customization,
                         onThemeModeChange = onThemeModeChange,
                         onThemePaletteChange = onThemePaletteChange,
@@ -397,6 +406,7 @@ private fun AuthenticatedFinanceApp(
     userEmail: String?,
     isGuestMode: Boolean,
     guestProfile: GuestProfile?,
+    hadPriorInstall: Boolean,
     customization: AppCustomizationState,
     onThemeModeChange: (ThemeMode) -> Unit,
     onThemePaletteChange: (AppThemePalette) -> Unit,
@@ -705,16 +715,28 @@ private fun AuthenticatedFinanceApp(
         }
     }
 
-    // App Update Checker (GitHub Releases with CPU ABI matching)
+    // App Update Checker & Post-Update What's New Changelog
+    val bundledReleases = remember(context) { ReleaseNotesCatalog.loadBundledReleases(context) }
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var isCheckingUpdate by remember { mutableStateOf(false) }
+    var activeWhatsNewChangelog by remember { mutableStateOf<ReleaseChangelog?>(null) }
+    var isPostUpdateWhatsNew by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         BudgetAlertNotifier.ensureChannel(context)
         AppUpdateManager.ensureUpdateChannel(context)
         if (driveStatus.autoBackupEnabled) {
             GoogleDriveBackupManager.scheduleMidnightBackup(context)
+        }
+        // Automatically show "What's New" once right after updating to a new version
+        val postUpdateChangelog = AppUpdateManager.evaluatePostUpdateWhatsNew(
+            context = context,
+            hasPriorInstallEvidence = hadPriorInstall
+        )
+        if (postUpdateChangelog != null) {
+            activeWhatsNewChangelog = postUpdateChangelog
+            isPostUpdateWhatsNew = true
         }
         // Silently check GitHub Releases for newer version and notify if found
         AppUpdateManager.checkForUpdates(context, notifyIfAvailable = true)
@@ -1087,7 +1109,20 @@ private fun AuthenticatedFinanceApp(
                                     }
                                 },
                                 onDownloadUpdateInBrowser = { info ->
+                                    AppUpdateManager.recordDownloadInitiated(context, info)
                                     AppUpdateManager.openDownloadInBrowser(context, info.downloadUrl)
+                                },
+                                onOpenUpdateDetails = { info ->
+                                    availableUpdate = info
+                                    showUpdateDialog = true
+                                },
+                                onViewWhatsNew = {
+                                    val currentChangelog = ReleaseNotesCatalog.getChangelogForVersion(
+                                        context = context,
+                                        versionName = BuildConfig.VERSION_NAME
+                                    ) ?: ReleaseNotesCatalog.buildFallbackChangelog(BuildConfig.VERSION_NAME)
+                                    isPostUpdateWhatsNew = false
+                                    activeWhatsNewChangelog = currentChangelog
                                 },
                                 onQuickAddTransaction = { type ->
                                     editingTransaction = null
@@ -1460,12 +1495,29 @@ private fun AuthenticatedFinanceApp(
                                 )
                             }
 
+                            val whatsNew = activeWhatsNewChangelog
+                            if (whatsNew != null) {
+                                WhatsNewChangelogDialog(
+                                    initialChangelog = whatsNew,
+                                    allReleases = bundledReleases,
+                                    isPostUpdate = isPostUpdateWhatsNew,
+                                    onDismiss = {
+                                        if (isPostUpdateWhatsNew) {
+                                            AppUpdateManager.markCurrentVersionChangelogSeen(context)
+                                        }
+                                        activeWhatsNewChangelog = null
+                                        isPostUpdateWhatsNew = false
+                                    }
+                                )
+                            }
+
                             val updateInfo = availableUpdate
-                            if (showUpdateDialog && updateInfo != null && updateInfo.isUpdateAvailable) {
+                            if (whatsNew == null && showUpdateDialog && updateInfo != null && updateInfo.isUpdateAvailable) {
                                 AppUpdateAvailableDialog(
                                     updateInfo = updateInfo,
                                     onDownloadInBrowser = {
                                         showUpdateDialog = false
+                                        AppUpdateManager.recordDownloadInitiated(context, updateInfo)
                                         AppUpdateManager.openDownloadInBrowser(context, updateInfo.downloadUrl)
                                     },
                                     onDismiss = { showUpdateDialog = false }

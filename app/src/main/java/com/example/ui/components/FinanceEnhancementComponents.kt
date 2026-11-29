@@ -21,13 +21,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Flag
-import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Savings
-import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -63,7 +60,6 @@ import com.example.model.CurrencyUnit
 import com.example.model.FinanceTransaction
 import com.example.model.TransactionType
 import com.example.ui.theme.LocalFinanceColors
-import com.example.update.AppUpdateInfo
 import com.example.util.AppLanguage
 import com.example.util.LocalAppLanguage
 import com.example.util.LocalHideBalances
@@ -698,123 +694,3 @@ fun SavingsGoalDepositDialog(
     )
 }
 
-@Composable
-fun AppUpdateAvailableDialog(
-    updateInfo: AppUpdateInfo,
-    onDownloadInBrowser: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val language = LocalAppLanguage.current
-    val isEn = language == AppLanguage.EN
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = {
-            Icon(
-                imageVector = Icons.Rounded.SystemUpdate,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(32.dp)
-            )
-        },
-        title = {
-            Text(
-                text = if (isEn) {
-                    "Finora v${updateInfo.latestVersion} Available!"
-                } else {
-                    "نسخه جدید فینورا (${updateInfo.latestVersion}) منتشر شد!"
-                },
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Memory,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Column {
-                            Text(
-                                text = if (isEn) {
-                                    "Matched CPU build: ${updateInfo.matchedAbiLabel}"
-                                } else {
-                                    "نسخه بهینه پردازنده شما: ${updateInfo.matchedAbiLabel}"
-                                },
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            Text(
-                                text = buildString {
-                                    append(updateInfo.matchedAssetName)
-                                    if (updateInfo.fileSizeMb.isNotBlank()) {
-                                        append(" • ")
-                                        append(updateInfo.fileSizeMb)
-                                    }
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                            )
-                        }
-                    }
-                }
-                Text(
-                    text = if (isEn) {
-                        "Tap below to download the matched APK directly in your browser and install it."
-                    } else {
-                        "با لمس دکمه زیر، لینک مستقیم فایل APK مناسب پردازنده گوشی شما در مرورگر باز می‌شود تا دانلود و نصب کنید."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (updateInfo.releaseNotes.isNotBlank()) {
-                    Text(
-                        text = updateInfo.releaseNotes.take(280),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onDownloadInBrowser,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("download_update_in_browser_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Download,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = if (isEn) "Download" else "دانلود مستقیم",
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(if (isEn) "Later" else "بعداً")
-            }
-        },
-        modifier = Modifier.testTag("app_update_dialog")
-    )
-}

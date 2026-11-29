@@ -13,6 +13,8 @@ import androidx.core.app.NotificationManagerCompat
 import com.example.BuildConfig
 import com.example.R
 import com.example.util.BudgetAlertNotifier
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -32,7 +34,8 @@ data class AppUpdateInfo(
     val downloadUrl: String,
     val releasePageUrl: String,
     val fileSizeMb: String,
-    val releaseNotes: String
+    val releaseNotes: String,
+    val parsedChangelog: ReleaseChangelog? = null
 )
 
 object AppUpdateManager {
@@ -40,8 +43,19 @@ object AppUpdateManager {
     private const val PREFS_NAME = "finora_update_prefs"
     private const val KEY_CUSTOM_REPO = "github_repo_override"
     private const val KEY_NOTIFIED_VERSION = "last_notified_version"
+    private const val KEY_LAST_SEEN_VERSION_CODE = "last_seen_version_code"
+    private const val KEY_PENDING_UPDATE_TARGET = "pending_update_target_version"
+    private const val KEY_CACHED_REMOTE_CHANGELOG = "cached_remote_changelog_json"
     private const val CHANNEL_ID = "finora_app_updates"
     private const val UPDATE_NOTIFICATION_ID = 94102
+
+    private val PRIOR_INSTALL_PREF_NAMES = listOf(
+        "finora_app_preferences",
+        "finora_guest_local_store",
+        "finora_bank_sms_prefs",
+        "finora_drive_backup_prefs",
+        "finora_budget_alerts"
+    )
 
     private val httpClient by lazy {
         OkHttpClient.Builder()
@@ -75,6 +89,94 @@ object AppUpdateManager {
             .edit()
             .putString(KEY_CUSTOM_REPO, repoSlug.trim())
             .apply()
+    }
+
+    /**
+     * Checks whether the device already has Finora data from a previous installation
+     * (useful when upgrading from a pre-changelog version like v1.5.0 -> v1.6.0).
+     * Must be evaluated before first-run preferences are written.
+     */
+    fun hasPriorInstallEvidence(context: Context): Boolean {
+        val appCtx = context.applicationContext
+        val hasFirebaseUser = runCatching { Firebase.auth.currentUser != null }.getOrDefault(false)
+        if (hasFirebaseUser) return true
+        return PRIOR_INSTALL_PREF_NAMES.any { name ->
+            runCatching {
+                appCtx.getSharedPreferences(name, Context.MODE_PRIVATE).all.isNotEmpty()
+            }.getOrDefault(false)
+        }
+    }
+
+    /**
+     * Determines whether the post-update "What's New" changelog dialog should be shown
+     * after the user updates Finora to a newer version.
+     */
+    fun evaluatePostUpdateWhatsNew(
+        context: Context,
+        hasPriorInstallEvidence: Boolean,
+        currentVersionCode: Int = BuildConfig.VERSION_CODE,
+        currentVersionName: String = BuildConfig.VERSION_NAME
+    ): ReleaseChangelog? {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val lastSeenCode = prefs.getInt(KEY_LAST_SEEN_VERSION_CODE, -1)
+        val pendingTarget = prefs.getString(KEY_PENDING_UPDATE_TARGET, "")?.trim().orEmpty()
+        val normalizedCurrent = ReleaseNotesCatalog.normalizeVersion(currentVersionName)
+
+        val didUpgrade = when {
+            lastSeenCode in 1 until currentVersionCode -> true
+            lastSeenCode == -1 && (hasPriorInstallEvidence || ReleaseNotesCatalog.normalizeVersion(pendingTarget) == normalizedCurrent) -> true
+            else -> false
+        }
+
+        if (!didUpgrade) {
+            if (lastSeenCode == -1) {
+                // Pure fresh install: baseline current version so What's New triggers on the next update
+                prefs.edit().putInt(KEY_LAST_SEEN_VERSION_CODE, currentVersionCode).apply()
+            }
+            return null
+        }
+
+        val bundled = ReleaseNotesCatalog.loadBundledReleases(context)
+        val exactBundled = bundled.firstOrNull {
+            ReleaseNotesCatalog.normalizeVersion(it.version) == normalizedCurrent
+        }
+        val cachedRemote = ReleaseNotesCatalog.parseSingleChangelogJson(
+            prefs.getString(KEY_CACHED_REMOTE_CHANGELOG, null)
+        )?.takeIf {
+            ReleaseNotesCatalog.normalizeVersion(it.version) == normalizedCurrent
+        }
+
+        return exactBundled
+            ?: cachedRemote
+            ?: bundled.firstOrNull()?.copy(version = normalizedCurrent)
+            ?: ReleaseNotesCatalog.buildFallbackChangelog(normalizedCurrent)
+    }
+
+    fun markCurrentVersionChangelogSeen(
+        context: Context,
+        currentVersionCode: Int = BuildConfig.VERSION_CODE
+    ) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_LAST_SEEN_VERSION_CODE, currentVersionCode)
+            .remove(KEY_PENDING_UPDATE_TARGET)
+            .remove(KEY_CACHED_REMOTE_CHANGELOG)
+            .apply()
+    }
+
+    fun recordDownloadInitiated(context: Context, info: AppUpdateInfo) {
+        val editor = context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_PENDING_UPDATE_TARGET, info.latestVersion)
+        if (info.parsedChangelog != null) {
+            editor.putString(
+                KEY_CACHED_REMOTE_CHANGELOG,
+                ReleaseNotesCatalog.serializeChangelog(info.parsedChangelog)
+            )
+        }
+        editor.apply()
     }
 
     suspend fun checkForUpdates(
@@ -116,6 +218,16 @@ object AppUpdateManager {
             val releaseNotes = release.optString("body", "").trim()
             val detectedAbi = getDevicePrimaryAbi()
 
+            val parsedRemote = ReleaseNotesCatalog.parseRemoteReleaseNotes(releaseNotes, latestClean)
+            val matchedLocal = if (parsedRemote == null) {
+                ReleaseNotesCatalog.loadBundledReleases(context).firstOrNull {
+                    ReleaseNotesCatalog.normalizeVersion(it.version) == ReleaseNotesCatalog.normalizeVersion(latestClean)
+                }
+            } else {
+                null
+            }
+            val effectiveChangelog = parsedRemote ?: matchedLocal
+
             val assets = release.optJSONArray("assets") ?: JSONArray()
             val matched = selectBestApkAsset(assets, detectedAbi)
 
@@ -129,7 +241,8 @@ object AppUpdateManager {
                 downloadUrl = matched?.downloadUrl ?: releaseUrl,
                 releasePageUrl = releaseUrl,
                 fileSizeMb = matched?.sizeMb ?: "",
-                releaseNotes = releaseNotes
+                releaseNotes = releaseNotes,
+                parsedChangelog = effectiveChangelog
             )
 
             if (isNewer && notifyIfAvailable) {
@@ -186,12 +299,19 @@ object AppUpdateManager {
         )
 
         val sizePart = if (info.fileSizeMb.isNotBlank()) " • ${info.fileSizeMb}" else ""
-        val body = "نسخه ${info.latestVersion} آماده دانلود است (نسخه بهینه ${info.matchedAbiLabel}$sizePart). برای دانلود مستقیم در مرورگر لمس کنید."
+        val persianSummary = info.parsedChangelog?.summaryFa?.takeIf { it.isNotBlank() }
+        val body = buildString {
+            if (persianSummary != null) {
+                append(persianSummary)
+                append("\n")
+            }
+            append("نسخه بهینه ${info.matchedAbiLabel}$sizePart آماده دانلود مستقیم است.")
+        }
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("نسخه جدید فینورا (${info.latestVersion}) منتشر شد!")
-            .setContentText(body)
+            .setContentText(persianSummary ?: body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pendingIntent)

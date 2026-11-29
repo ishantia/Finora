@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
@@ -59,6 +60,8 @@ fun DriveBackupAndUpdatesSection(
     onRestoreFromDrive: () -> Unit,
     onCheckForUpdates: () -> Unit,
     onDownloadUpdateInBrowser: (AppUpdateInfo) -> Unit,
+    onOpenUpdateDetails: (AppUpdateInfo) -> Unit = onDownloadUpdateInBrowser,
+    onViewWhatsNew: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val language = LocalAppLanguage.current
@@ -295,11 +298,14 @@ fun DriveBackupAndUpdatesSection(
                 }
 
                 if (availableUpdate != null && availableUpdate.isUpdateAvailable) {
+                    val updateSummary = availableUpdate.parsedChangelog?.localizedSummary(language).orEmpty()
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                     Surface(
                         shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenUpdateDetails(availableUpdate) }
                     ) {
                         Column(
                             modifier = Modifier.padding(12.dp),
@@ -315,31 +321,57 @@ fun DriveBackupAndUpdatesSection(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
-                            Button(
-                                onClick = { onDownloadUpdateInBrowser(availableUpdate) },
-                                shape = MaterialTheme.shapes.small,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .testTag("settings_download_update_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Download,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
+                            if (updateSummary.isNotBlank()) {
                                 Text(
-                                    text = if (isEn) {
-                                        "Download ${availableUpdate.matchedAbiLabel} APK"
-                                    } else {
-                                        "دانلود مستقیم (${availableUpdate.matchedAbiLabel})"
-                                    },
-                                    maxLines = 1,
-                                    softWrap = false,
+                                    text = updateSummary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.9f),
+                                    maxLines = 3,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { onOpenUpdateDetails(availableUpdate) },
+                                    shape = MaterialTheme.shapes.small,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                                    modifier = Modifier
+                                        .weight(0.45f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("settings_view_update_notes_button")
+                                ) {
+                                    Text(
+                                        text = if (isEn) "Details" else "جزئیات",
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Button(
+                                    onClick = { onDownloadUpdateInBrowser(availableUpdate) },
+                                    shape = MaterialTheme.shapes.small,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                                    modifier = Modifier
+                                        .weight(0.55f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("settings_download_update_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Download,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isEn) "Download" else "دانلود مستقیم",
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
@@ -381,6 +413,33 @@ fun DriveBackupAndUpdatesSection(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                }
+
+                OutlinedButton(
+                    onClick = onViewWhatsNew,
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("settings_whats_new_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.NewReleases,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isEn) {
+                            "What's New in v${BuildConfig.VERSION_NAME}"
+                        } else {
+                            "لیست تغییرات نسخه ${BuildConfig.VERSION_NAME}"
+                        },
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
