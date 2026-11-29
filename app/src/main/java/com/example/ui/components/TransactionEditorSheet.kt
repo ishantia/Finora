@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -516,11 +517,17 @@ fun TransactionEditorSheet(
                     onClick = onDismiss,
                     enabled = !isSubmitting,
                     shape = RoundedCornerShape(16.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     modifier = Modifier
                         .weight(0.4f)
-                        .height(52.dp)
+                        .heightIn(min = 52.dp)
                 ) {
-                    Text(stringResource(R.string.cancel))
+                    Text(
+                        text = stringResource(R.string.cancel),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
                 }
                 Button(
                     onClick = {
@@ -547,9 +554,10 @@ fun TransactionEditorSheet(
                     },
                     enabled = !isSubmitting,
                     shape = RoundedCornerShape(16.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     modifier = Modifier
                         .weight(0.6f)
-                        .height(52.dp)
+                        .heightIn(min = 52.dp)
                         .testTag("save_transaction_button")
                 ) {
                     if (isSubmitting) {
@@ -559,7 +567,13 @@ fun TransactionEditorSheet(
                             strokeWidth = 2.dp
                         )
                     } else {
-                        Text(stringResource(R.string.save), fontWeight = FontWeight.Bold)
+                        Text(
+                            text = stringResource(R.string.save),
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

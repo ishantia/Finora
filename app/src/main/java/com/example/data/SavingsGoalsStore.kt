@@ -27,6 +27,7 @@ data class SavingsGoal(
 }
 
 data class FinancialHealthMetrics(
+    val hasData: Boolean,
     val score: Int,
     val savingsComponent: Int,
     val budgetComponent: Int,
@@ -141,20 +142,35 @@ class SavingsGoalsStore(context: Context) {
 
         fun computeFinancialHealth(state: FinanceUiState.Ready): FinancialHealthMetrics {
             val report = state.monthlyReport
+            val hasMonthData = report.transactionCount > 0 ||
+                report.totalIncome > 0L ||
+                report.totalExpense > 0L
+
+            if (!hasMonthData) {
+                return FinancialHealthMetrics(
+                    hasData = false,
+                    score = 0,
+                    savingsComponent = 0,
+                    budgetComponent = 0,
+                    liquidityComponent = 0,
+                    trackingComponent = 0
+                )
+            }
+
             // 1. Savings Rate component (0..35)
             val savingsScore = when {
-                report.totalIncome <= 0L && report.totalExpense <= 0L -> 18
+                report.totalIncome <= 0L -> 0
                 report.savingsRatePercent >= 30 -> 35
                 report.savingsRatePercent >= 20 -> 30
                 report.savingsRatePercent >= 10 -> 22
                 report.savingsRatePercent > 0 -> 14
-                else -> 5
+                else -> 4
             }
 
             // 2. Budget Discipline component (0..30)
             val overallBudget = state.overallBudgetStatus.budget
             val budgetScore = when {
-                overallBudget == null && state.budgetProgressList.isEmpty() -> 16
+                overallBudget == null && state.budgetProgressList.isEmpty() -> 15
                 state.activeBudgetAlerts.isEmpty() -> 30
                 state.activeBudgetAlerts.none { it.percentUsed >= 100 } -> 20
                 else -> 10
@@ -162,22 +178,22 @@ class SavingsGoalsStore(context: Context) {
 
             // 3. Liquidity / Positive Balance component (0..20)
             val liquidityScore = when {
-                state.totalNetBalance <= 0L -> 4
+                state.totalNetBalance <= 0L -> 0
                 report.totalExpense > 0L && state.totalNetBalance >= report.totalExpense * 3 -> 20
                 report.totalExpense > 0L && state.totalNetBalance >= report.totalExpense -> 15
-                else -> 12
+                else -> 10
             }
 
             // 4. Consistency & Tracking component (0..15)
             val trackingScore = when {
                 report.transactionCount >= 10 -> 15
                 report.transactionCount >= 4 -> 12
-                report.transactionCount >= 1 -> 8
-                else -> 4
+                else -> 8
             }
 
             val total = (savingsScore + budgetScore + liquidityScore + trackingScore).coerceIn(0, 100)
             return FinancialHealthMetrics(
+                hasData = true,
                 score = total,
                 savingsComponent = savingsScore,
                 budgetComponent = budgetScore,

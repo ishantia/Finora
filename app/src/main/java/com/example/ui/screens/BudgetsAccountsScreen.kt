@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -54,6 +55,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.backup.DriveBackupStatus
 import com.example.model.AccountWithBalance
@@ -63,6 +65,7 @@ import com.example.model.CurrencyUnit
 import com.example.model.FinanceAccount
 import com.example.ui.components.BudgetAlertBannerCard
 import com.example.ui.components.DriveBackupAndUpdatesSection
+import com.example.ui.components.GoogleSignInUpgradeBanner
 import com.example.ui.components.JalaliMonthSelector
 import com.example.ui.components.OverallBudgetGoalCard
 import com.example.ui.components.parseHexColor
@@ -72,6 +75,7 @@ import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.ThemeMode
 import com.example.update.AppUpdateInfo
 import com.example.util.AppLanguage
+import com.example.util.GuestProfile
 import com.example.util.LocalAppLanguage
 import com.example.util.LocalAppStrings
 import com.example.util.LocalHideBalances
@@ -88,6 +92,8 @@ fun BudgetsAccountsScreen(
     state: FinanceUiState.Ready,
     userEmail: String?,
     isGuestMode: Boolean,
+    guestProfile: GuestProfile?,
+    isConnectingGoogle: Boolean,
     themeMode: ThemeMode,
     themePalette: AppThemePalette,
     cornerStyle: CornerStyle,
@@ -120,6 +126,7 @@ fun BudgetsAccountsScreen(
     onCheckForUpdates: () -> Unit,
     onDownloadUpdateInBrowser: (AppUpdateInfo) -> Unit,
     onExportCsvClick: () -> Unit,
+    onConnectGoogleAccount: () -> Unit,
     onSignOutClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -208,9 +215,17 @@ fun BudgetsAccountsScreen(
                             FilledTonalButton(
                                 onClick = onRequestNotificationPermission,
                                 shape = MaterialTheme.shapes.small,
-                                modifier = Modifier.testTag("enable_notifications_button")
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 44.dp)
+                                    .testTag("enable_notifications_button")
                             ) {
-                                Text(strings.enableButton)
+                                Text(
+                                    text = strings.enableButton,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
@@ -221,18 +236,24 @@ fun BudgetsAccountsScreen(
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = strings.budgetsSection,
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                     FilledTonalButton(
                         onClick = onAddBudget,
                         shape = MaterialTheme.shapes.small,
-                        modifier = Modifier.testTag("add_budget_button")
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .heightIn(min = 44.dp)
+                            .testTag("add_budget_button")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Add,
@@ -240,7 +261,12 @@ fun BudgetsAccountsScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(strings.addBudget)
+                        Text(
+                            text = strings.addBudget,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -286,18 +312,24 @@ fun BudgetsAccountsScreen(
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = strings.accountsSection,
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                     FilledTonalButton(
                         onClick = onAddAccount,
                         shape = MaterialTheme.shapes.small,
-                        modifier = Modifier.testTag("add_account_button")
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .heightIn(min = 44.dp)
+                            .testTag("add_account_button")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Add,
@@ -305,7 +337,12 @@ fun BudgetsAccountsScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(strings.addAccount)
+                        Text(
+                            text = strings.addAccount,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -352,19 +389,27 @@ fun BudgetsAccountsScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.width(12.dp))
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = if (isGuestMode) {
-                                        strings.guestUserName
+                                        guestProfile?.fullName?.takeIf { it.isNotBlank() }
+                                            ?: state.userProfile.displayName.ifBlank { strings.guestUserName }
                                     } else {
                                         state.userProfile.displayName.ifBlank { strings.defaultUserName }
                                     },
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 if (isGuestMode) {
+                                    val phoneSub = guestProfile?.phoneNumber?.takeIf { it.isNotBlank() }
                                     Text(
-                                        text = strings.guestModeBadge,
+                                        text = if (phoneSub != null) {
+                                            "$phoneSub • ${strings.guestModeBadge}"
+                                        } else {
+                                            strings.guestModeBadge
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.tertiary
                                     )
@@ -376,6 +421,13 @@ fun BudgetsAccountsScreen(
                                     )
                                 }
                             }
+                        }
+
+                        if (isGuestMode) {
+                            GoogleSignInUpgradeBanner(
+                                isSigningIn = isConnectingGoogle,
+                                onConnectGoogleClick = onConnectGoogleAccount
+                            )
                         }
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
@@ -618,9 +670,10 @@ fun BudgetsAccountsScreen(
                         FilledTonalButton(
                             onClick = onExportCsvClick,
                             shape = MaterialTheme.shapes.small,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("settings_export_csv_button")
                         ) {
                             Icon(
@@ -631,7 +684,10 @@ fun BudgetsAccountsScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = strings.exportCsvButton,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
@@ -642,9 +698,10 @@ fun BudgetsAccountsScreen(
                                 contentColor = MaterialTheme.colorScheme.error
                             ),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("sign_out_button")
                         ) {
                             Icon(
@@ -655,7 +712,10 @@ fun BudgetsAccountsScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = if (isGuestMode) strings.exitGuestMode else strings.signOut,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }

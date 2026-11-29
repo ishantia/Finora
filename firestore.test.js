@@ -337,3 +337,123 @@ test("Budgets: owner create, update limitAmount, list, delete succeed; immutable
     aliceDb.collection("users").doc(ALICE_UID).collection("budgets").doc("1405-09_food").delete()
   );
 });
+
+// --- 5. GUEST ANALYTICS DROPBOX RULES ---
+
+test("GuestAnalytics: write-once create succeeds; reads/updates/deletes denied except verified admin read", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+  const spoofedAdminDb = testEnv.authenticatedContext("spoof_uid", {
+    email: "shantiaeslami@gmail.com",
+    email_verified: false,
+  }).firestore();
+  const verifiedAdminDb = testEnv.authenticatedContext("admin_uid", {
+    email: "shantiaeslami@gmail.com",
+    email_verified: true,
+  }).firestore();
+  const now = new Date(Date.now() - 1000);
+
+  // Guest can create analytics document without optional fields
+  await assertSucceeds(
+    unauthDb.collection("guest_analytics").doc("guest_abc123").set({
+      guestId: "guest_abc123",
+      fullName: "شنتیا اسلامی",
+      phoneNumber: "09123456789",
+      language: "fa",
+      currency: "TOMAN",
+      appVersion: "1.4.0",
+      deviceModel: "Samsung SM-S918B",
+      createdAt: now,
+    })
+  );
+
+  // Guest can create analytics document with optional city & financialGoal
+  await assertSucceeds(
+    unauthDb.collection("guest_analytics").doc("guest_def456").set({
+      guestId: "guest_def456",
+      fullName: "سارا احمدی",
+      phoneNumber: "09351112233",
+      city: "تهران",
+      financialGoal: "مدیریت هزینه‌های ماهانه",
+      language: "fa",
+      currency: "TOMAN",
+      appVersion: "1.4.0",
+      deviceModel: "Xiaomi 23049PCD8G",
+      createdAt: now,
+    })
+  );
+
+  // Unauthenticated guest cannot read, list, update, or delete
+  await assertFails(unauthDb.collection("guest_analytics").doc("guest_abc123").get());
+  await assertFails(unauthDb.collection("guest_analytics").get());
+  await assertFails(
+    unauthDb.collection("guest_analytics").doc("guest_abc123").update({ fullName: "Changed" })
+  );
+  await assertFails(unauthDb.collection("guest_analytics").doc("guest_abc123").delete());
+
+  // Regular authenticated user cannot read or list PII
+  await assertFails(aliceDb.collection("guest_analytics").doc("guest_abc123").get());
+  await assertFails(aliceDb.collection("guest_analytics").get());
+
+  // Unverified spoofed admin email cannot read or list PII
+  await assertFails(spoofedAdminDb.collection("guest_analytics").doc("guest_abc123").get());
+  await assertFails(spoofedAdminDb.collection("guest_analytics").get());
+
+  // Verified admin can read and list analytics
+  await assertSucceeds(verifiedAdminDb.collection("guest_analytics").doc("guest_abc123").get());
+  await assertSucceeds(verifiedAdminDb.collection("guest_analytics").get());
+
+  // Reject ghost field, invalid phone, future timestamp, and mismatched guestId
+  await assertFails(
+    unauthDb.collection("guest_analytics").doc("guest_bad_1").set({
+      guestId: "guest_bad_1",
+      fullName: "Test",
+      phoneNumber: "09123456789",
+      language: "fa",
+      currency: "TOMAN",
+      appVersion: "1.4.0",
+      deviceModel: "Pixel",
+      isAdmin: true,
+      createdAt: now,
+    })
+  );
+  await assertFails(
+    unauthDb.collection("guest_analytics").doc("guest_bad_2").set({
+      guestId: "different_id",
+      fullName: "Test",
+      phoneNumber: "09123456789",
+      language: "fa",
+      currency: "TOMAN",
+      appVersion: "1.4.0",
+      deviceModel: "Pixel",
+      createdAt: now,
+    })
+  );
+  await assertFails(
+    unauthDb.collection("guest_analytics").doc("guest_bad_3").set({
+      guestId: "guest_bad_3",
+      fullName: "Test",
+      phoneNumber: "123",
+      language: "fa",
+      currency: "TOMAN",
+      appVersion: "1.4.0",
+      deviceModel: "Pixel",
+      createdAt: now,
+    })
+  );
+  await assertFails(
+    unauthDb.collection("guest_analytics").doc("guest_bad_4").set({
+      guestId: "guest_bad_4",
+      fullName: "Test",
+      phoneNumber: "09123456789",
+      language: "fa",
+      currency: "TOMAN",
+      appVersion: "1.4.0",
+      deviceModel: "Pixel",
+      createdAt: new Date(Date.now() + 60000),
+    })
+  );
+});

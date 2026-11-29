@@ -170,6 +170,57 @@
         }
       },
       "required": ["userId", "categoryId", "yearMonth", "limitAmount", "createdAt", "updatedAt"]
+    },
+    "GuestAnalyticsProfile": {
+      "title": "GuestAnalyticsProfile",
+      "description": "Write-once guest registration info stored for app analytics without SMS verification.",
+      "type": "object",
+      "properties": {
+        "guestId": {
+          "type": "string",
+          "description": "Generated guest identifier matching the document ID."
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Guest full name."
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Guest mobile phone number (no SMS verification sent)."
+        },
+        "city": {
+          "type": "string",
+          "description": "Optional guest city or region."
+        },
+        "financialGoal": {
+          "type": "string",
+          "description": "Optional primary financial tracking goal."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["fa", "en"],
+          "description": "Selected app language code."
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["TOMAN", "RIAL", "USD", "EUR"],
+          "description": "Selected currency unit."
+        },
+        "appVersion": {
+          "type": "string",
+          "description": "Finora app versionName at registration."
+        },
+        "deviceModel": {
+          "type": "string",
+          "description": "Android device manufacturer and model."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["guestId", "fullName", "phoneNumber", "language", "currency", "appVersion", "deviceModel", "createdAt"]
     }
   },
   "firestore": {
@@ -188,6 +239,10 @@
     "/users/{userId}/budgets/{budgetId}": {
       "schema": { "$ref": "#/entities/CategoryBudget" },
       "description": "User-owned monthly category budgets."
+    },
+    "/guest_analytics/{guestId}": {
+      "schema": { "$ref": "#/entities/GuestAnalyticsProfile" },
+      "description": "Write-once guest profile analytics dropbox readable only by verified admin."
     }
   }
 }

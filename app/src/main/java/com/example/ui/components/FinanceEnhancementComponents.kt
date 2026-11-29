@@ -6,10 +6,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -78,11 +80,17 @@ fun FinancialHealthScoreCard(
     val financeColors = LocalFinanceColors.current
 
     val scoreColor = when {
+        !metrics.hasData -> MaterialTheme.colorScheme.outline
         metrics.score >= 75 -> financeColors.income
         metrics.score >= 45 -> financeColors.warning
         else -> financeColors.expense
     }
     val statusText = when {
+        !metrics.hasData -> if (isEn) {
+            "Add transactions this month to calculate your score"
+        } else {
+            "برای محاسبه امتیاز، حداقل یک تراکنش در این ماه ثبت کنید"
+        }
         metrics.score >= 80 -> if (isEn) "Excellent Financial Pulse" else "سلامت مالی عالی"
         metrics.score >= 60 -> if (isEn) "Healthy & Steady" else "وضعیت مالی متعادل"
         metrics.score >= 40 -> if (isEn) "Room to Optimize" else "نیازمند بهینه‌سازی بودجه"
@@ -105,7 +113,7 @@ fun FinancialHealthScoreCard(
             ) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.size(72.dp)) {
                     CircularProgressIndicator(
-                        progress = { metrics.score / 100f },
+                        progress = { if (metrics.hasData) metrics.score / 100f else 0f },
                         modifier = Modifier.size(72.dp),
                         color = scoreColor,
                         trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -113,10 +121,14 @@ fun FinancialHealthScoreCard(
                     )
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = formatLocalizedDigits(metrics.score.toString(), language),
+                            text = if (metrics.hasData) {
+                                formatLocalizedDigits(metrics.score.toString(), language)
+                            } else {
+                                "—"
+                            },
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            color = scoreColor
+                            color = if (metrics.hasData) scoreColor else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
                             text = if (isEn) "/100" else "از ۱۰۰",
@@ -139,36 +151,40 @@ fun FinancialHealthScoreCard(
                         Text(
                             text = if (isEn) "Financial Health Score" else "امتیاز سلامت مالی",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = statusText,
                         style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = scoreColor
+                        fontWeight = if (metrics.hasData) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (metrics.hasData) scoreColor else MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        HealthPill(
-                            label = if (isEn) "Savings" else "پس‌انداز",
-                            score = "${metrics.savingsComponent}/35",
-                            modifier = Modifier.weight(1f)
-                        )
-                        HealthPill(
-                            label = if (isEn) "Budget" else "بودجه",
-                            score = "${metrics.budgetComponent}/30",
-                            modifier = Modifier.weight(1f)
-                        )
-                        HealthPill(
-                            label = if (isEn) "Reserve" else "ذخیره",
-                            score = "${metrics.liquidityComponent}/20",
-                            modifier = Modifier.weight(1f)
-                        )
+                    if (metrics.hasData) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            HealthPill(
+                                label = if (isEn) "Savings" else "پس‌انداز",
+                                score = "${metrics.savingsComponent}/35",
+                                modifier = Modifier.weight(1f)
+                            )
+                            HealthPill(
+                                label = if (isEn) "Budget" else "بودجه",
+                                score = "${metrics.budgetComponent}/30",
+                                modifier = Modifier.weight(1f)
+                            )
+                            HealthPill(
+                                label = if (isEn) "Reserve" else "ذخیره",
+                                score = "${metrics.liquidityComponent}/20",
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }
@@ -236,10 +252,11 @@ fun SavingsGoalsSectionCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -251,13 +268,18 @@ fun SavingsGoalsSectionCard(
                     Text(
                         text = if (isEn) "Savings Goals" else "اهداف پس‌انداز",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 FilledTonalButton(
                     onClick = onAddGoal,
                     shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.testTag("add_savings_goal_button")
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .heightIn(min = 44.dp)
+                        .testTag("add_savings_goal_button")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Add,
@@ -265,7 +287,12 @@ fun SavingsGoalsSectionCard(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(if (isEn) "New Goal" else "هدف جدید")
+                    Text(
+                        text = if (isEn) "New Goal" else "هدف جدید",
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 
@@ -571,12 +598,19 @@ fun SavingsGoalEditorSheet(
                 onClick = { onSave(title.trim(), targetLong, savedLong, targetDate.trim()) },
                 enabled = canSave,
                 shape = MaterialTheme.shapes.medium,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
+                    .heightIn(min = 50.dp)
                     .testTag("save_savings_goal_button")
             ) {
-                Text(if (isEn) "Save Goal" else "ذخیره هدف پس‌انداز", fontWeight = FontWeight.Bold)
+                Text(
+                    text = if (isEn) "Save Goal" else "ذخیره هدف پس‌انداز",
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             Spacer(modifier = Modifier.height(16.dp))
         }
@@ -740,7 +774,10 @@ fun AppUpdateAvailableDialog(
         confirmButton = {
             Button(
                 onClick = onDownloadInBrowser,
-                modifier = Modifier.testTag("download_update_in_browser_button")
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("download_update_in_browser_button")
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Download,
@@ -748,7 +785,12 @@ fun AppUpdateAvailableDialog(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(if (isEn) "Download in Browser" else "دانلود مستقیم در مرورگر")
+                Text(
+                    text = if (isEn) "Download" else "دانلود مستقیم",
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         },
         dismissButton = {

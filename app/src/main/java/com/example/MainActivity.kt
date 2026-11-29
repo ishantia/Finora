@@ -85,10 +85,12 @@ import com.example.ai.AiAdviceUiState
 import com.example.ai.AiFinancialAdvisor
 import com.example.ai.configureAppCheck
 import com.example.auth.isFirebaseConfigured
+import com.example.auth.onGoogleSignInClicked
 import com.example.auth.signOutUser
 import com.example.backup.GoogleDriveBackupManager
 import com.example.data.FinanceDataSource
 import com.example.data.FinanceRepository
+import com.example.data.GuestAnalyticsRepository
 import com.example.data.LocalGuestFinanceRepository
 import com.example.data.SavingsGoal
 import com.example.data.SavingsGoalsStore
@@ -127,6 +129,7 @@ import com.example.util.AppPreferences
 import com.example.util.BudgetAlertNotifier
 import com.example.util.BudgetAlertPreferences
 import com.example.util.CsvExporter
+import com.example.util.GuestProfile
 import com.example.util.LocalAppStrings
 import com.example.util.PersianCalendarUtils
 import com.example.viewmodel.FinanceUiState
@@ -163,6 +166,7 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background
                 ) {
                     AppRoot(
+                        appPreferences = appPreferences,
                         customization = customization,
                         onThemeModeChange = { mode ->
                             appPreferences.setThemeMode(mode)
@@ -200,6 +204,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AppRoot(
+    appPreferences: AppPreferences,
     customization: AppCustomizationState,
     onThemeModeChange: (ThemeMode) -> Unit,
     onThemePaletteChange: (AppThemePalette) -> Unit,
@@ -209,11 +214,16 @@ private fun AppRoot(
     onOnboardingCurrencyChange: (CurrencyUnit) -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val isFirebaseReady = remember(context) { isFirebaseConfigured(context) }
+    val guestAnalyticsRepository = remember(context) {
+        GuestAnalyticsRepository(context.applicationContext)
+    }
     var currentUser by remember(isFirebaseReady) {
         mutableStateOf(if (isFirebaseReady) Firebase.auth.currentUser else null)
     }
-    var isGuestMode by rememberSaveable { mutableStateOf(false) }
+    var isGuestMode by remember { mutableStateOf(appPreferences.isGuestSessionActive()) }
+    var guestProfile by remember { mutableStateOf(appPreferences.loadGuestProfile()) }
 
     DisposableEffect(isFirebaseReady) {
         if (!isFirebaseReady) {
@@ -223,10 +233,26 @@ private fun AppRoot(
                 currentUser = auth.currentUser
                 if (auth.currentUser != null) {
                     isGuestMode = false
+                    appPreferences.setGuestSessionActive(false)
                 }
             }
             Firebase.auth.addAuthStateListener(listener)
             onDispose { Firebase.auth.removeAuthStateListener(listener) }
+        }
+    }
+
+    // Retry deferred guest analytics submission once online / Firebase is available
+    LaunchedEffect(isFirebaseReady, guestProfile?.guestId, guestProfile?.analyticsSynced) {
+        val pending = guestProfile
+        if (isFirebaseReady && pending != null && !pending.analyticsSynced) {
+            guestAnalyticsRepository.submitGuestAnalytics(
+                profile = pending,
+                language = customization.language,
+                currency = customization.preferredCurrency
+            ).onSuccess {
+                appPreferences.markGuestAnalyticsSynced()
+                guestProfile = pending.copy(analyticsSynced = true)
+            }
         }
     }
 
@@ -259,31 +285,46 @@ private fun AppRoot(
                             userDisplayName = activeUser.displayName ?: "",
                             userEmail = activeUser.email,
                             isGuestMode = false,
+                            guestProfile = null,
                             customization = customization,
                             onThemeModeChange = onThemeModeChange,
                             onThemePaletteChange = onThemePaletteChange,
                             onCornerStyleChange = onCornerStyleChange,
                             onLanguageChange = onLanguageChange,
                             onHideBalancesChange = onHideBalancesChange,
-                            onExitGuestMode = {}
+                            onExitGuestMode = {},
+                            onGoogleAccountConnected = {}
                         )
                     }
                 }
             }
             RootSessionState.GUEST -> {
                 key(LocalGuestFinanceRepository.GUEST_UID) {
+                    val activeGuestName = guestProfile?.fullName?.takeIf { it.isNotBlank() }
+                        ?: if (customization.language == AppLanguage.EN) "Guest User" else "کاربر مهمان"
                     AuthenticatedFinanceApp(
                         currentUserId = LocalGuestFinanceRepository.GUEST_UID,
-                        userDisplayName = if (customization.language == AppLanguage.EN) "Guest User" else "کاربر مهمان",
+                        userDisplayName = activeGuestName,
                         userEmail = null,
                         isGuestMode = true,
+                        guestProfile = guestProfile,
                         customization = customization,
                         onThemeModeChange = onThemeModeChange,
                         onThemePaletteChange = onThemePaletteChange,
                         onCornerStyleChange = onCornerStyleChange,
                         onLanguageChange = onLanguageChange,
                         onHideBalancesChange = onHideBalancesChange,
-                        onExitGuestMode = { isGuestMode = false }
+                        onExitGuestMode = {
+                            appPreferences.setGuestSessionActive(false)
+                            isGuestMode = false
+                        },
+                        onGoogleAccountConnected = {
+                            appPreferences.setGuestSessionActive(false)
+                            isGuestMode = false
+                            if (isFirebaseReady) {
+                                currentUser = Firebase.auth.currentUser
+                            }
+                        }
                     )
                 }
             }
@@ -291,16 +332,53 @@ private fun AppRoot(
                 AuthScreen(
                     selectedLanguage = customization.language,
                     selectedCurrency = customization.preferredCurrency,
+                    existingGuestProfile = guestProfile,
                     onLanguageSelected = onLanguageChange,
                     onCurrencySelected = onOnboardingCurrencyChange,
                     onAuthSuccess = {
+                        appPreferences.setGuestSessionActive(false)
                         isGuestMode = false
                         if (isFirebaseReady) {
                             currentUser = Firebase.auth.currentUser
                         }
                     },
-                    onGuestSignIn = {
+                    onGuestRegistered = { fullName, phoneNumber, city, financialGoal ->
+                        val normalizedPhone = GuestAnalyticsRepository.normalizePhoneDigits(phoneNumber)
+                        val previous = guestProfile
+                        val reuseExistingId = previous != null &&
+                            GuestAnalyticsRepository.normalizePhoneDigits(previous.phoneNumber) == normalizedPhone &&
+                            previous.fullName.trim().equals(fullName.trim(), ignoreCase = true)
+                        val profile = if (reuseExistingId && previous != null) {
+                            previous.copy(
+                                fullName = fullName.trim(),
+                                phoneNumber = normalizedPhone,
+                                city = city.trim(),
+                                financialGoal = financialGoal.trim()
+                            )
+                        } else {
+                            GuestProfile(
+                                fullName = fullName.trim(),
+                                phoneNumber = normalizedPhone,
+                                city = city.trim(),
+                                financialGoal = financialGoal.trim(),
+                                analyticsSynced = false
+                            )
+                        }
+                        appPreferences.saveGuestRegistration(profile)
+                        guestProfile = profile
                         isGuestMode = true
+                        if (isFirebaseReady && !profile.analyticsSynced) {
+                            scope.launch {
+                                guestAnalyticsRepository.submitGuestAnalytics(
+                                    profile = profile,
+                                    language = customization.language,
+                                    currency = customization.preferredCurrency
+                                ).onSuccess {
+                                    appPreferences.markGuestAnalyticsSynced()
+                                    guestProfile = profile.copy(analyticsSynced = true)
+                                }
+                            }
+                        }
                     }
                 )
             }
@@ -314,13 +392,15 @@ private fun AuthenticatedFinanceApp(
     userDisplayName: String,
     userEmail: String?,
     isGuestMode: Boolean,
+    guestProfile: GuestProfile?,
     customization: AppCustomizationState,
     onThemeModeChange: (ThemeMode) -> Unit,
     onThemePaletteChange: (AppThemePalette) -> Unit,
     onCornerStyleChange: (CornerStyle) -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
     onHideBalancesChange: (Boolean) -> Unit,
-    onExitGuestMode: () -> Unit
+    onExitGuestMode: () -> Unit,
+    onGoogleAccountConnected: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -363,6 +443,44 @@ private fun AuthenticatedFinanceApp(
     val currentRoute = navBackStackEntry?.destination?.route ?: FinoraRoutes.ROUTE_DASHBOARD
     val isVisualPieReport = currentRoute == FinoraRoutes.ROUTE_VISUAL_PIE_REPORT
     val snackbarHostState = remember { SnackbarHostState() }
+    var isConnectingGoogle by remember { mutableStateOf(false) }
+
+    val connectGoogleFromGuestMode: () -> Unit = {
+        if (!isConnectingGoogle) {
+            isConnectingGoogle = true
+            onGoogleSignInClicked(
+                context = context,
+                credentialManager = credentialManager,
+                onAuthSuccess = {
+                    scope.launch {
+                        val signedInUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+                        if (signedInUser != null) {
+                            GuestAnalyticsRepository(context.applicationContext)
+                                .migrateLocalGuestDataIfCloudEmpty(
+                                    googleUid = signedInUser.uid,
+                                    googleDisplayName = signedInUser.displayName
+                                        ?: guestProfile?.fullName.orEmpty(),
+                                    preferredCurrency = customization.preferredCurrency
+                                )
+                        }
+                        isConnectingGoogle = false
+                        onGoogleAccountConnected()
+                    }
+                },
+                onAuthError = { errMsg ->
+                    isConnectingGoogle = false
+                    viewModel.showFeedback(errMsg)
+                },
+                onAuthCancelled = { cancelMsg ->
+                    isConnectingGoogle = false
+                    if (!cancelMsg.isNullOrBlank()) {
+                        viewModel.showFeedback(cancelMsg)
+                    }
+                },
+                scope = scope
+            )
+        }
+    }
 
     // Notification permission state (Android 13+)
     var hasNotificationPermission by remember {
@@ -811,6 +929,8 @@ private fun AuthenticatedFinanceApp(
                                 filterState = filterState,
                                 userEmail = userEmail,
                                 isGuestMode = isGuestMode,
+                                guestProfile = guestProfile,
+                                isConnectingGoogle = isConnectingGoogle,
                                 themeMode = customization.themeMode,
                                 themePalette = customization.themePalette,
                                 cornerStyle = customization.cornerStyle,
@@ -833,7 +953,7 @@ private fun AuthenticatedFinanceApp(
                                     showAskAiSheet = true
                                 },
                                 onPromptSignInForAi = {
-                                    if (isGuestMode) onExitGuestMode()
+                                    if (isGuestMode) connectGoogleFromGuestMode()
                                 },
                                 onAddSavingsGoal = { showSavingsGoalSheet = true },
                                 onContributeSavingsGoal = { goal -> depositTargetGoal = goal },
@@ -930,6 +1050,7 @@ private fun AuthenticatedFinanceApp(
                                 onThemePaletteSelected = onThemePaletteChange,
                                 onCornerStyleSelected = onCornerStyleChange,
                                 onHideBalancesChanged = onHideBalancesChange,
+                                onConnectGoogleAccount = connectGoogleFromGuestMode,
                                 onSignOutClick = {
                                     if (isGuestMode) {
                                         onExitGuestMode()

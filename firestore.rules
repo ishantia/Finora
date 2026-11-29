@@ -16,6 +16,12 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email == 'shantiaeslami@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -207,6 +213,47 @@ service cloud.firestore {
 
         allow delete: if isOwner(userId) && isValidId(budgetId);
       }
+    }
+
+    // 5. Guest Registration Analytics Dropbox (Write-once create; PII readable only by verified admin)
+    function isValidGuestAnalytics(data, guestId) {
+      return data.guestId is string &&
+             data.guestId == guestId &&
+             data.guestId.size() >= 1 &&
+             data.guestId.size() <= 128 &&
+             data.fullName is string &&
+             data.fullName.size() >= 1 &&
+             data.fullName.size() <= 100 &&
+             data.phoneNumber is string &&
+             data.phoneNumber.size() >= 6 &&
+             data.phoneNumber.size() <= 25 &&
+             (!('city' in data) || data.city == null || (data.city is string && data.city.size() <= 60)) &&
+             (!('financialGoal' in data) || data.financialGoal == null || (data.financialGoal is string && data.financialGoal.size() <= 80)) &&
+             data.language is string &&
+             data.language.size() <= 10 &&
+             data.language in ['fa', 'en'] &&
+             data.currency is string &&
+             data.currency.size() <= 10 &&
+             data.currency in ['TOMAN', 'RIAL', 'USD', 'EUR'] &&
+             data.appVersion is string &&
+             data.appVersion.size() >= 1 &&
+             data.appVersion.size() <= 30 &&
+             data.deviceModel is string &&
+             data.deviceModel.size() >= 1 &&
+             data.deviceModel.size() <= 80 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    match /guest_analytics/{guestId} {
+      allow get: if isAdmin() && isValidId(guestId);
+      allow list: if isAdmin();
+
+      allow create: if isValidId(guestId) &&
+                       incoming().keys().hasAll(['guestId', 'fullName', 'phoneNumber', 'language', 'currency', 'appVersion', 'deviceModel', 'createdAt']) &&
+                       incoming().keys().hasOnly(['guestId', 'fullName', 'phoneNumber', 'city', 'financialGoal', 'language', 'currency', 'appVersion', 'deviceModel', 'createdAt']) &&
+                       isValidGuestAnalytics(incoming(), guestId);
+
+      allow update, delete: if false;
     }
   }
 }

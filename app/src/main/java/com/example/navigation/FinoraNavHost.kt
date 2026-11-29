@@ -50,6 +50,7 @@ import com.example.ui.theme.ThemeMode
 import com.example.update.AppUpdateInfo
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
+import com.example.util.GuestProfile
 import com.example.viewmodel.FilterState
 import com.example.viewmodel.FinanceUiState
 import com.example.viewmodel.TransactionFilterType
@@ -197,6 +198,8 @@ fun FinoraNavHost(
     filterState: FilterState,
     userEmail: String?,
     isGuestMode: Boolean,
+    guestProfile: GuestProfile?,
+    isConnectingGoogle: Boolean,
     themeMode: ThemeMode,
     themePalette: AppThemePalette,
     cornerStyle: CornerStyle,
@@ -245,6 +248,7 @@ fun FinoraNavHost(
     onThemePaletteSelected: (AppThemePalette) -> Unit,
     onCornerStyleSelected: (CornerStyle) -> Unit,
     onHideBalancesChanged: (Boolean) -> Unit,
+    onConnectGoogleAccount: () -> Unit,
     onSignOutClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -263,6 +267,7 @@ fun FinoraNavHost(
             DashboardScreen(
                 state = state,
                 isGuestMode = isGuestMode,
+                isConnectingGoogle = isConnectingGoogle,
                 userEmail = userEmail,
                 aiAdviceState = aiAdviceState,
                 savingsGoals = savingsGoals,
@@ -334,6 +339,8 @@ fun FinoraNavHost(
                 state = state,
                 userEmail = userEmail,
                 isGuestMode = isGuestMode,
+                guestProfile = guestProfile,
+                isConnectingGoogle = isConnectingGoogle,
                 themeMode = themeMode,
                 themePalette = themePalette,
                 cornerStyle = cornerStyle,
@@ -366,6 +373,7 @@ fun FinoraNavHost(
                 onCheckForUpdates = onCheckForUpdates,
                 onDownloadUpdateInBrowser = onDownloadUpdateInBrowser,
                 onExportCsvClick = onExportCsvClick,
+                onConnectGoogleAccount = onConnectGoogleAccount,
                 onSignOutClick = onSignOutClick
             )
         }

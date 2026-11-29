@@ -6,11 +6,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -61,14 +63,17 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.auth.attemptAutoSignIn
 import com.example.auth.onGoogleSignInClicked
 import com.example.model.CurrencyUnit
+import com.example.ui.components.GuestRegistrationSheet
 import com.example.ui.theme.LocalFinanceColors
 import com.example.util.AppLanguage
+import com.example.util.GuestProfile
 import com.example.util.LocalAppLanguage
 import com.example.util.LocalAppStrings
 import com.example.util.localizedLabel
@@ -77,10 +82,11 @@ import com.example.util.localizedLabel
 fun AuthScreen(
     selectedLanguage: AppLanguage,
     selectedCurrency: CurrencyUnit,
+    existingGuestProfile: GuestProfile?,
     onLanguageSelected: (AppLanguage) -> Unit,
     onCurrencySelected: (CurrencyUnit) -> Unit,
     onAuthSuccess: () -> Unit,
-    onGuestSignIn: () -> Unit,
+    onGuestRegistered: (fullName: String, phoneNumber: String, city: String, financialGoal: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -92,6 +98,8 @@ fun AuthScreen(
 
     var isLoading by remember { mutableStateOf(false) }
     var isCheckingAutoSignIn by remember { mutableStateOf(true) }
+    var showGuestFormSheet by remember { mutableStateOf(false) }
+    var isSubmittingGuest by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
@@ -356,9 +364,10 @@ fun AuthScreen(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
+                        .heightIn(min = 54.dp)
                         .testTag("google_sign_in_button")
                 ) {
                     if (isLoading || isCheckingAutoSignIn) {
@@ -370,7 +379,10 @@ fun AuthScreen(
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = strings.signingIn,
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     } else {
                         Icon(
@@ -382,7 +394,10 @@ fun AuthScreen(
                         Text(
                             text = strings.signInWithGoogle,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -390,13 +405,14 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 OutlinedButton(
-                    onClick = onGuestSignIn,
+                    onClick = { showGuestFormSheet = true },
                     enabled = !isLoading,
                     shape = MaterialTheme.shapes.medium,
                     border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .heightIn(min = 52.dp)
                         .testTag("guest_sign_in_button")
                 ) {
                     Icon(
@@ -408,7 +424,10 @@ fun AuthScreen(
                     Text(
                         text = strings.continueAsGuest,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -420,6 +439,20 @@ fun AuthScreen(
                     textAlign = TextAlign.Center
                 )
             }
+        }
+
+        if (showGuestFormSheet) {
+            GuestRegistrationSheet(
+                existingProfile = existingGuestProfile,
+                isSubmitting = isSubmittingGuest,
+                onSubmit = { fullName, phoneNumber, city, financialGoal ->
+                    isSubmittingGuest = true
+                    showGuestFormSheet = false
+                    onGuestRegistered(fullName, phoneNumber, city, financialGoal)
+                    isSubmittingGuest = false
+                },
+                onDismiss = { showGuestFormSheet = false }
+            )
         }
     }
 }

@@ -6,6 +6,16 @@ import com.example.model.CurrencyUnit
 import com.example.ui.theme.AppThemePalette
 import com.example.ui.theme.CornerStyle
 import com.example.ui.theme.ThemeMode
+import java.util.UUID
+
+data class GuestProfile(
+    val guestId: String = "guest_${UUID.randomUUID().toString().replace("-", "").take(16)}",
+    val fullName: String,
+    val phoneNumber: String,
+    val city: String = "",
+    val financialGoal: String = "",
+    val analyticsSynced: Boolean = false
+)
 
 data class AppCustomizationState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -52,6 +62,44 @@ class AppPreferences(context: Context) {
         )
     }
 
+    fun isGuestSessionActive(): Boolean = prefs.getBoolean(KEY_GUEST_SESSION_ACTIVE, false)
+
+    fun setGuestSessionActive(active: Boolean) {
+        prefs.edit().putBoolean(KEY_GUEST_SESSION_ACTIVE, active).commit()
+    }
+
+    fun loadGuestProfile(): GuestProfile? {
+        val fullName = prefs.getString(KEY_GUEST_FULL_NAME, null)?.trim().orEmpty()
+        val phone = prefs.getString(KEY_GUEST_PHONE, null)?.trim().orEmpty()
+        if (fullName.isEmpty() && phone.isEmpty()) return null
+        val id = prefs.getString(KEY_GUEST_ID, null)?.takeIf { it.isNotBlank() }
+            ?: "guest_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        return GuestProfile(
+            guestId = id,
+            fullName = fullName,
+            phoneNumber = phone,
+            city = prefs.getString(KEY_GUEST_CITY, "") ?: "",
+            financialGoal = prefs.getString(KEY_GUEST_GOAL, "") ?: "",
+            analyticsSynced = prefs.getBoolean(KEY_GUEST_ANALYTICS_SYNCED, false)
+        )
+    }
+
+    fun saveGuestRegistration(profile: GuestProfile) {
+        prefs.edit()
+            .putString(KEY_GUEST_ID, profile.guestId)
+            .putString(KEY_GUEST_FULL_NAME, profile.fullName.trim())
+            .putString(KEY_GUEST_PHONE, profile.phoneNumber.trim())
+            .putString(KEY_GUEST_CITY, profile.city.trim())
+            .putString(KEY_GUEST_GOAL, profile.financialGoal.trim())
+            .putBoolean(KEY_GUEST_ANALYTICS_SYNCED, profile.analyticsSynced)
+            .putBoolean(KEY_GUEST_SESSION_ACTIVE, true)
+            .commit()
+    }
+
+    fun markGuestAnalyticsSynced() {
+        prefs.edit().putBoolean(KEY_GUEST_ANALYTICS_SYNCED, true).commit()
+    }
+
     fun setThemeMode(mode: ThemeMode) {
         prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
     }
@@ -96,5 +144,12 @@ class AppPreferences(context: Context) {
         private const val KEY_HIDE_BALANCES = "hide_balances"
         private const val KEY_PREFERRED_CURRENCY = "preferred_currency"
         private const val KEY_EXPLICIT_ONBOARDING_CURRENCY = "explicit_onboarding_currency"
+        private const val KEY_GUEST_SESSION_ACTIVE = "guest_session_active"
+        private const val KEY_GUEST_ID = "guest_id"
+        private const val KEY_GUEST_FULL_NAME = "guest_full_name"
+        private const val KEY_GUEST_PHONE = "guest_phone"
+        private const val KEY_GUEST_CITY = "guest_city"
+        private const val KEY_GUEST_GOAL = "guest_goal"
+        private const val KEY_GUEST_ANALYTICS_SYNCED = "guest_analytics_synced"
     }
 }

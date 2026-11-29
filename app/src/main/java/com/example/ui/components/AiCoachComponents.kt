@@ -7,10 +7,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -170,7 +172,10 @@ fun AiDailyCoachCard(
                         FilledTonalButton(
                             onClick = onPromptSignIn,
                             shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.testTag("ai_coach_sign_in_prompt_button")
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("ai_coach_sign_in_prompt_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.LockOpen,
@@ -178,7 +183,12 @@ fun AiDailyCoachCard(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (isEn) "Sign in with Google" else "ورود با حساب گوگل")
+                            Text(
+                                text = if (isEn) "Sign in with Google" else "ورود با حساب گوگل",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -202,8 +212,10 @@ fun AiDailyCoachCard(
                             Button(
                                 onClick = onGenerateOrRefresh,
                                 shape = MaterialTheme.shapes.small,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 48.dp)
                                     .testTag("ai_generate_daily_advice_button")
                             ) {
                                 Icon(
@@ -212,13 +224,20 @@ fun AiDailyCoachCard(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(if (isEn) "Today's Tips" else "توصیه امروز")
+                                Text(
+                                    text = if (isEn) "Today's Tips" else "توصیه امروز",
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
                             }
                             OutlinedButton(
                                 onClick = onOpenAskAiSheet,
                                 shape = MaterialTheme.shapes.small,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 48.dp)
                                     .testTag("ai_open_ask_sheet_button")
                             ) {
                                 Icon(
@@ -227,7 +246,12 @@ fun AiDailyCoachCard(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(if (isEn) "Ask AI" else "پرسش از AI")
+                                Text(
+                                    text = if (isEn) "Ask AI" else "پرسش از AI",
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
@@ -364,8 +388,10 @@ fun AiDailyCoachCard(
                         FilledTonalButton(
                             onClick = onOpenAskAiSheet,
                             shape = MaterialTheme.shapes.small,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .testTag("ai_open_ask_sheet_ready_button")
                         ) {
                             Icon(
@@ -374,7 +400,12 @@ fun AiDailyCoachCard(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (isEn) "Ask Finora AI a Question" else "سؤال مالی از مشاور هوشمند فینورا")
+                            Text(
+                                text = if (isEn) "Ask Finora AI a Question" else "سؤال مالی از مشاور هوشمند فینورا",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }

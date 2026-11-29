@@ -64,13 +64,21 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
                     )
                     _profile.value = created
                     persistProfile(created)
-                } else if (forceUpdateCurrency && existingProfile.currency != initialCurrency.raw) {
-                    val updated = existingProfile.copy(
-                        currency = initialCurrency.raw,
-                        updatedAt = now
-                    )
-                    _profile.value = updated
-                    persistProfile(updated)
+                } else {
+                    val shouldUpdateName = displayName.isNotBlank() &&
+                        displayName != "کاربر مهمان" &&
+                        displayName != "Guest User" &&
+                        existingProfile.displayName != displayName
+                    val shouldUpdateCurrency = forceUpdateCurrency && existingProfile.currency != initialCurrency.raw
+                    if (shouldUpdateName || shouldUpdateCurrency) {
+                        val updated = existingProfile.copy(
+                            displayName = if (shouldUpdateName) displayName else existingProfile.displayName,
+                            currency = if (shouldUpdateCurrency) initialCurrency.raw else existingProfile.currency,
+                            updatedAt = now
+                        )
+                        _profile.value = updated
+                        persistProfile(updated)
+                    }
                 }
                 if (_accounts.value.isEmpty()) {
                     val starterAccounts = listOf(
@@ -426,7 +434,7 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
             put("createdAtSec", profile.createdAt?.seconds ?: 0L)
             put("updatedAtSec", profile.updatedAt?.seconds ?: 0L)
         }
-        prefs.edit().putString(KEY_PROFILE, obj.toString()).apply()
+        prefs.edit().putString(KEY_PROFILE, obj.toString()).commit()
     }
 
     private fun loadAccounts(): List<FinanceAccount> {
@@ -468,7 +476,7 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
                 }
             )
         }
-        prefs.edit().putString(KEY_ACCOUNTS, arr.toString()).apply()
+        prefs.edit().putString(KEY_ACCOUNTS, arr.toString()).commit()
     }
 
     private fun loadTransactions(): List<FinanceTransaction> {
@@ -520,7 +528,7 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
                 }
             )
         }
-        prefs.edit().putString(KEY_TRANSACTIONS, arr.toString()).apply()
+        prefs.edit().putString(KEY_TRANSACTIONS, arr.toString()).commit()
     }
 
     private fun loadBudgets(): List<CategoryBudget> {
@@ -558,7 +566,7 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
                 }
             )
         }
-        prefs.edit().putString(KEY_BUDGETS, arr.toString()).apply()
+        prefs.edit().putString(KEY_BUDGETS, arr.toString()).commit()
     }
 
     companion object {

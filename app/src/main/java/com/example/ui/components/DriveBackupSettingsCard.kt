@@ -4,10 +4,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.backup.DriveBackupStatus
@@ -101,9 +104,9 @@ fun DriveBackupAndUpdatesSection(
                                 if (isEn) "File: ${driveStatus.targetDisplayName} • $ts" else "فایل: ${driveStatus.targetDisplayName} • $ts"
                             } else {
                                 if (isEn) {
-                                    "Choose Google Drive (or device storage) in the Android picker — zero verification errors."
+                                    "Choose a save location in Google Drive or device storage to back up your data automatically."
                                 } else {
-                                    "در پنجره انتخاب فایل اندروید، مستقیم Google Drive (یا حافظه گوشی) را انتخاب کنید؛ بدون خطای ۴۰۳."
+                                    "در پنجره انتخاب فایل، مسیر ذخیره در Google Drive یا حافظه گوشی را انتخاب کنید."
                                 }
                             },
                             style = MaterialTheme.typography.bodySmall,
@@ -179,9 +182,10 @@ fun DriveBackupAndUpdatesSection(
                         onClick = onBackupNowToDrive,
                         enabled = !isDriveBusy,
                         shape = MaterialTheme.shapes.small,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("drive_backup_now_button")
                     ) {
                         if (isDriveBusy) {
@@ -198,11 +202,14 @@ fun DriveBackupAndUpdatesSection(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                if (driveStatus.isDriveConnected) {
+                                text = if (driveStatus.isDriveConnected) {
                                     if (isEn) "Backup Now" else "بکاپ اکنون"
                                 } else {
                                     if (isEn) "Save to Drive" else "ذخیره در درایو"
-                                }
+                                },
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -210,9 +217,10 @@ fun DriveBackupAndUpdatesSection(
                         onClick = onRestoreFromDrive,
                         enabled = !isDriveBusy,
                         shape = MaterialTheme.shapes.small,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("drive_restore_button")
                     ) {
                         Icon(
@@ -221,7 +229,12 @@ fun DriveBackupAndUpdatesSection(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (isEn) "Restore" else "بازیابی فایل")
+                        Text(
+                            text = if (isEn) "Restore" else "بازیابی فایل",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -305,9 +318,10 @@ fun DriveBackupAndUpdatesSection(
                             Button(
                                 onClick = { onDownloadUpdateInBrowser(availableUpdate) },
                                 shape = MaterialTheme.shapes.small,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(48.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("settings_download_update_button")
                             ) {
                                 Icon(
@@ -318,10 +332,13 @@ fun DriveBackupAndUpdatesSection(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = if (isEn) {
-                                        "Download ${availableUpdate.matchedAbiLabel} APK in Browser"
+                                        "Download ${availableUpdate.matchedAbiLabel} APK"
                                     } else {
-                                        "دانلود مستقیم نسخه ${availableUpdate.matchedAbiLabel} در مرورگر"
-                                    }
+                                        "دانلود مستقیم (${availableUpdate.matchedAbiLabel})"
+                                    },
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -332,9 +349,10 @@ fun DriveBackupAndUpdatesSection(
                     onClick = onCheckForUpdates,
                     enabled = !isCheckingUpdate,
                     shape = MaterialTheme.shapes.small,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("settings_check_updates_button")
                 ) {
                     if (isCheckingUpdate) {
@@ -343,7 +361,12 @@ fun DriveBackupAndUpdatesSection(
                             strokeWidth = 2.dp
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (isEn) "Checking GitHub Releases..." else "در حال بررسی نسخه جدید...")
+                        Text(
+                            text = if (isEn) "Checking for updates..." else "در حال بررسی نسخه جدید...",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     } else {
                         Icon(
                             imageVector = Icons.Rounded.SystemUpdate,
@@ -351,7 +374,12 @@ fun DriveBackupAndUpdatesSection(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (isEn) "Check for Updates" else "بررسی وجود آپدیت جدید")
+                        Text(
+                            text = if (isEn) "Check for Updates" else "بررسی وجود آپدیت جدید",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

@@ -41,7 +41,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 private const val AUTH_TAG = "Auth"
-private const val REGISTERED_FIREBASE_SHA1 = "96:8E:19:73:67:68:2C:60:12:23:F9:2D:C8:64:E0:63:AC:06:95:A5"
+private val REGISTERED_FIREBASE_SHA1S = setOf(
+    "96:8E:19:73:67:68:2C:60:12:23:F9:2D:C8:64:E0:63:AC:06:95:A5",
+    "0E:62:9F:F4:A2:39:3D:A5:25:F3:39:72:46:5B:6C:80:29:90:C6:27"
+)
 private const val FIREBASE_SIGN_IN_TIMEOUT_MS = 30_000L
 
 fun isFirebaseConfigured(context: Context): Boolean =
@@ -207,7 +210,8 @@ fun onGoogleSignInClicked(
             Log.w(AUTH_TAG, "Google Sign-In flow cancelled or dismissed: $rawMessage", e)
 
             val apkSha1 = getAppSigningSha1(context)
-            val isSha1Mismatch = apkSha1 != null && !apkSha1.equals(REGISTERED_FIREBASE_SHA1, ignoreCase = true)
+            val isSha1Mismatch = apkSha1 != null &&
+                REGISTERED_FIREBASE_SHA1S.none { it.equals(apkSha1, ignoreCase = true) }
 
             val diagnosticMessage = when {
                 isSha1Mismatch ->

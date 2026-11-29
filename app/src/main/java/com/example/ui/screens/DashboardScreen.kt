@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -59,9 +60,14 @@ import com.example.model.CurrencyUnit
 import com.example.model.FinanceAccount
 import com.example.model.FinanceTransaction
 import com.example.model.TransactionType
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import com.example.ui.components.AiDailyCoachCard
 import com.example.ui.components.BudgetAlertBannerCard
 import com.example.ui.components.EmptyLedgerCard
+import com.example.ui.components.GoogleSignInUpgradeBanner
 import com.example.ui.components.JalaliMonthSelector
 import com.example.ui.components.OverallBudgetGoalCard
 import com.example.ui.components.RecurringBillsSummaryCard
@@ -83,6 +89,7 @@ import com.example.viewmodel.FinanceUiState
 fun DashboardScreen(
     state: FinanceUiState.Ready,
     isGuestMode: Boolean,
+    isConnectingGoogle: Boolean,
     userEmail: String?,
     aiAdviceState: AiAdviceUiState,
     savingsGoals: List<SavingsGoal>,
@@ -112,6 +119,7 @@ fun DashboardScreen(
     val strings = LocalAppStrings.current
     val language = LocalAppLanguage.current
     val hideBalances = LocalHideBalances.current
+    var showGoogleUpgradeBanner by rememberSaveable(isGuestMode) { mutableStateOf(true) }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -131,6 +139,7 @@ fun DashboardScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -142,21 +151,26 @@ fun DashboardScreen(
                                 .clip(RoundedCornerShape(12.dp)),
                             contentScale = ContentScale.Fit
                         )
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             val greetingName = state.userProfile.displayName.takeIf { it.isNotBlank() } ?: strings.defaultUserName
                             Text(
                                 text = "${strings.greetingPrefix} $greetingName",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = strings.brandName,
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
+                    Spacer(modifier = Modifier.width(8.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -195,7 +209,10 @@ fun DashboardScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
                             )
                         }
                     }
@@ -219,6 +236,17 @@ fun DashboardScreen(
                     onToggleHideBalances = onToggleHideBalances,
                     onOpenReports = onOpenReports
                 )
+            }
+
+            // Offer Google Sign-In for Guest users (cloud backup, sync, AI Coach)
+            if (isGuestMode && showGoogleUpgradeBanner) {
+                item {
+                    GoogleSignInUpgradeBanner(
+                        isSigningIn = isConnectingGoogle,
+                        onConnectGoogleClick = onPromptSignInForAi,
+                        onDismiss = { showGoogleUpgradeBanner = false }
+                    )
+                }
             }
 
             // Active Budget Alert Banner (approaching or exceeded cap)
@@ -554,7 +582,7 @@ private fun QuickActionTile(
 ) {
     Surface(
         modifier = modifier
-            .height(64.dp)
+            .heightIn(min = 64.dp)
             .clip(MaterialTheme.shapes.medium)
             .clickable(onClick = onClick),
         shape = MaterialTheme.shapes.medium,
@@ -562,7 +590,7 @@ private fun QuickActionTile(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
-            modifier = Modifier.padding(8.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -587,6 +615,7 @@ private fun QuickActionTile(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
         }
