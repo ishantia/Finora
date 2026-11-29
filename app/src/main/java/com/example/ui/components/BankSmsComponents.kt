@@ -132,9 +132,9 @@ fun BankSmsAutoTrackCard(
                     )
                     Text(
                         text = if (isEn) {
-                            "Add your bank sender number with sample deposit & withdrawal texts to auto-log transactions."
+                            "Add your bank sender number and Finora will automatically detect and record deposits & withdrawals."
                         } else {
-                            "سرشماره بانک و نمونه پیامک واریز و برداشت را وارد کنید تا تراکنش‌ها خودکار ثبت شوند."
+                            "سرشماره بانک خود را اضافه کنید تا پیامک‌های واریز و برداشت (تمام بانک‌های ایران) به‌صورت خودکار ثبت شوند."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -229,9 +229,9 @@ fun BankSmsAutoTrackCard(
                 ) {
                     Text(
                         text = if (isEn) {
-                            "No bank rules yet. Tap \"Add Bank\" to set up BluBank or any other bank."
+                            "No bank sender configured yet. Tap \"Add Bank\" to add your bank's sender number."
                         } else {
-                            "هنوز هیچ سرشماره بانکی تعریف نشده است. با دکمه «افزودن بانک» سرشماره و نمونه متن بانکتان را اضافه کنید."
+                            "هنوز هیچ سرشماره بانکی تعریف نشده است. با دکمه «افزودن بانک» سرشماره بانکتان را اضافه کنید."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -480,35 +480,15 @@ fun BankSmsRuleEditorSheet(
                 fontWeight = FontWeight.Bold
             )
 
-            // 1-tap BluBank quick template chip
-            if (existingRule == null) {
-                AssistChip(
-                    onClick = {
-                        bankName = BankSmsStore.BLUBANK_NAME
-                        sendersText = BankSmsStore.BLUBANK_DEFAULT_SENDERS
-                        withdrawalSample = BankSmsStore.BLUBANK_WITHDRAWAL_SAMPLE
-                        depositSample = BankSmsStore.BLUBANK_DEPOSIT_SAMPLE
-                        currencyMode = BankSmsCurrencyMode.AUTO
-                        errorMsg = null
-                    },
-                    label = {
-                        Text(
-                            text = if (isEn) "Fill BluBank Sample" else "پر کردن سریع با نمونه بلوبانک",
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
-                    modifier = Modifier.testTag("fill_blubank_template_chip")
-                )
-            }
+            Text(
+                text = if (isEn) {
+                    "Standard Iranian bank SMS formats are recognized automatically. Sample texts below are optional for custom formats."
+                } else {
+                    "الگوی پیامک بانک‌های ایران به‌صورت خودکار تشخیص داده می‌شود. وارد کردن متن نمونه فقط در صورت نیاز برای قالب‌های خاص است."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             OutlinedTextField(
                 value = bankName,
@@ -587,10 +567,15 @@ fun BankSmsRuleEditorSheet(
             OutlinedTextField(
                 value = withdrawalSample,
                 onValueChange = { withdrawalSample = it.take(600); errorMsg = null },
-                label = { Text(if (isEn) "Sample withdrawal SMS *" else "متن نمونه پیامک برداشت *") },
-                placeholder = { Text(BankSmsStore.BLUBANK_WITHDRAWAL_SAMPLE) },
-                minLines = 3,
-                maxLines = 6,
+                label = { Text(if (isEn) "Sample withdrawal SMS (optional)" else "متن نمونه پیامک برداشت (اختیاری)") },
+                placeholder = {
+                    Text(
+                        if (isEn) "Optional — paste only if your bank uses a custom format"
+                        else "اختیاری — در صورت تمایل نمونه پیامک برداشت را اینجا پیست کنید"
+                    )
+                },
+                minLines = 2,
+                maxLines = 5,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -600,10 +585,15 @@ fun BankSmsRuleEditorSheet(
             OutlinedTextField(
                 value = depositSample,
                 onValueChange = { depositSample = it.take(600); errorMsg = null },
-                label = { Text(if (isEn) "Sample deposit SMS *" else "متن نمونه پیامک واریز *") },
-                placeholder = { Text(BankSmsStore.BLUBANK_DEPOSIT_SAMPLE) },
-                minLines = 3,
-                maxLines = 6,
+                label = { Text(if (isEn) "Sample deposit SMS (optional)" else "متن نمونه پیامک واریز (اختیاری)") },
+                placeholder = {
+                    Text(
+                        if (isEn) "Optional — paste only if your bank uses a custom format"
+                        else "اختیاری — در صورت تمایل نمونه پیامک واریز را اینجا پیست کنید"
+                    )
+                },
+                minLines = 2,
+                maxLines = 5,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -688,9 +678,6 @@ fun BankSmsRuleEditorSheet(
                             }
                             senders.isEmpty() -> {
                                 errorMsg = if (isEn) "Enter at least one sender number or ID." else "لطفاً حداقل یک سرشماره یا نام فرستنده وارد کنید."
-                            }
-                            withdrawalSample.isBlank() && depositSample.isBlank() -> {
-                                errorMsg = if (isEn) "Paste at least one sample SMS." else "لطفاً حداقل یک نمونه پیامک واریز یا برداشت وارد کنید."
                             }
                             else -> {
                                 onSave(

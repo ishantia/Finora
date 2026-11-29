@@ -5,12 +5,12 @@ import com.example.model.TransactionType
 import java.util.Locale
 
 /**
- * Smart template-learning bank SMS parser.
+ * Smart Iranian & international bank SMS parser.
  *
- * Learns discriminating deposit vs. withdrawal keywords/phrases directly from the user's
- * own sample SMS texts (such as BluBank's "برداشت پول / از حساب شما پرید" vs "واریز پول / به حساب شما نشست"
- * or any other bank's custom phrasing), excludes balance ("موجودی"/"مانده"), dates, times,
- * and card/tracking numbers, and converts Rial/Toman automatically to the user's app currency.
+ * Natively handles all major Iranian banks out of the box (Mellat compact & full, Melli, BluBank,
+ * Saman, Pasargad, Saderat, Tejarat, Sepah, Keshavarzi, Maskan, Refah, Parsian, Eghtesad Novin,
+ * Shahr, Ayandeh, Resalat, Mehr Iran, Day, Sina, Middle East) AND learns additional custom deposit
+ * vs. withdrawal cues whenever the user optionally provides sample SMS texts.
  */
 object BankSmsParser {
 
@@ -25,13 +25,16 @@ object BankSmsParser {
         "رمز پویا", "رمز دوم", "یکبار مصرف", "کد تایید", "کد ورود", "verification code", "otp"
     )
     private val STRONG_EXPENSE_KEYWORDS = listOf(
-        "برداشت پول", "برداشت وجه", "برداشت از", "برداشت", "از حساب شما پرید", "پرید",
-        "کسر از", "کسر شد", "خرید", "پرداخت", "بدهکار", "انتقال از",
+        "مبلغ برداشت", "برداشت پول", "برداشت وجه", "برداشت از حساب", "برداشت از",
+        "برداشت شد", "برداشت:", "برداشت", "از حساب شما پرید", "پرید",
+        "کسر از", "کسر شد", "کسر:", "کسر", "خرید", "پرداخت", "بدهکار", "انتقال از",
         "withdraw", "withdrawal", "debit", "debited", "purchase", "spent", "paid"
     )
     private val STRONG_INCOME_KEYWORDS = listOf(
-        "واریز پول", "واریز وجه", "واریز به", "واریز", "به حساب شما نشست", "نشست",
-        "افزایش موجودی", "افزایش", "بستانکار", "دریافت", "برگشت وجه", "بازگشت وجه",
+        "مبلغ واریز", "واریز پول", "واریز وجه", "واریز به حساب", "واریز به",
+        "واریز شد", "واریز:", "واریز", "به حساب شما نشست", "نشست",
+        "افزایش موجودی", "افزایش:", "افزایش", "بستانکار", "دریافت",
+        "برگشت وجه", "بازگشت وجه",
         "deposit", "deposited", "credit", "credited", "received", "refund"
     )
     private val TRANSACTION_LINE_HINTS = listOf(
@@ -39,9 +42,20 @@ object BankSmsParser {
         "افزایش", "بدهکار", "بستانکار", "ریال", "تومان", "تومن", "amount", "debit", "credit", "irr", "irt"
     )
 
+    // Matches segmented account numbers like 800-800-123456-1, 201.800.123456.1, 10.1234567.1
+    private val SEGMENTED_ACCOUNT_REGEX = Regex("""\b\d+(?:[.\-]\d+){2,}\b""")
+
+    // Matches compact date-time patterns like 0908-14:25, 05/09/08-11:20, 1405/09/08, 14:05
+    private val COMPACT_DATETIME_REGEX = Regex("""\b\d{4}-\d{1,2}:\d{2}\b""")
     private val DATE_OR_TIME_REGEX = Regex(
-        """\b\d{1,4}[./\-:]\d{1,2}(?:[./\-:]\d{1,4})?\b"""
+        """\b\d{1,4}[./\-:]\d{1,2}(?:[./\-:]\d{1,4})?(?:-\d{1,2}:\d{2})?\b"""
     )
+
+    // Matches explicit account-number prefixes before an unformatted number (e.g., "حساب: 1234567890", "برداشت از: 800...")
+    private val ACCOUNT_PREFIX_BEFORE_NUMBER_REGEX = Regex(
+        """(?:شماره\s*حساب|از\s*حساب|به\s*حساب|حساب|برداشت\s*از|واریز\s*به|کارت|پیگیری|ارجاع|شناسه)\s*:?\s*$"""
+    )
+
     private val NUMBER_WITH_OPTIONAL_SIGN_REGEX = Regex(
         """([+\-]?)\s*(\d{1,3}(?:,\d{3})+|\d+)\s*([+\-]?)"""
     )
@@ -53,6 +67,7 @@ object BankSmsParser {
         """(ریال|تومان|تومن|irr|irt|usd|eur|\$|€)\s*$""",
         RegexOption.IGNORE_CASE
     )
+    private val PERSIAN_CHAR_REGEX = Regex("""[\u0600-\u06FF]""")
 
     fun normalizeText(raw: String): String {
         val sb = StringBuilder(raw.length)
@@ -132,7 +147,7 @@ object BankSmsParser {
         if (normalizedBody.isEmpty()) return null
         val lowerBody = normalizedBody.lowercase(Locale.ROOT)
 
-        // Learn discriminating cues from user's own deposit & withdrawal samples
+        // Learn discriminating cues if user provided optional deposit & withdrawal samples
         val learnedCues = learnSampleCues(rule.depositSample, rule.withdrawalSample)
         val detectedType = classifyTransactionType(
             normalizedBody = normalizedBody,
@@ -140,7 +155,7 @@ object BankSmsParser {
             cues = learnedCues
         ) ?: return null
 
-        // Extract transaction amount (ignoring balance, dates, times, card numbers)
+        // Extract transaction amount (ignoring balance, dates, times, and account/card numbers)
         val sampleForType = if (detectedType == TransactionType.INCOME) {
             rule.depositSample
         } else {
@@ -154,9 +169,11 @@ object BankSmsParser {
 
         val balanceAmount = extractBalanceAmount(normalizedBody)
         val detectedSmsUnit = extracted.unit ?: detectGlobalCurrencyUnit(lowerBody)
+        val isPersianSms = PERSIAN_CHAR_REGEX.containsMatchIn(normalizedBody)
         val finalAmount = convertAmount(
             rawAmount = extracted.amount,
             detectedSmsUnit = detectedSmsUnit,
+            isPersianSms = isPersianSms,
             currencyMode = rule.currencyMode,
             appCurrency = appCurrency
         )
@@ -175,12 +192,19 @@ object BankSmsParser {
             "other_expense"
         }
 
+        val effectiveSmsUnit = when (rule.currencyMode) {
+            BankSmsCurrencyMode.RIAL -> CurrencyUnit.RIAL
+            BankSmsCurrencyMode.TOMAN -> CurrencyUnit.TOMAN
+            BankSmsCurrencyMode.EXACT -> null
+            BankSmsCurrencyMode.AUTO -> detectedSmsUnit ?: if (isPersianSms) CurrencyUnit.RIAL else null
+        }
+
         val noteBuilder = StringBuilder("ثبت خودکار پیامک $bankLabel")
-        if (detectedSmsUnit != null && detectedSmsUnit != appCurrency && rule.currencyMode != BankSmsCurrencyMode.EXACT) {
-            noteBuilder.append(" (${formatWithCommas(extracted.amount)} ${detectedSmsUnit.symbolFa})")
+        if (effectiveSmsUnit != null && effectiveSmsUnit != appCurrency && rule.currencyMode != BankSmsCurrencyMode.EXACT) {
+            noteBuilder.append(" (${formatWithCommas(extracted.amount)} ${effectiveSmsUnit.symbolFa})")
         }
         if (balanceAmount != null) {
-            val balUnit = detectedSmsUnit?.symbolFa ?: ""
+            val balUnit = effectiveSmsUnit?.symbolFa ?: ""
             noteBuilder.append(" • موجودی: ${formatWithCommas(balanceAmount)} $balUnit".trimEnd())
         }
 
@@ -188,7 +212,7 @@ object BankSmsParser {
             rule = rule,
             type = detectedType,
             rawAmount = extracted.amount,
-            detectedSmsUnit = detectedSmsUnit,
+            detectedSmsUnit = effectiveSmsUnit,
             finalAmount = finalAmount,
             appCurrency = appCurrency,
             title = title,
@@ -210,7 +234,17 @@ object BankSmsParser {
         val unit: CurrencyUnit?
     )
 
+    private fun stripNonAmountPatterns(line: String): String {
+        return line
+            .replace(SEGMENTED_ACCOUNT_REGEX, " ")
+            .replace(COMPACT_DATETIME_REGEX, " ")
+            .replace(DATE_OR_TIME_REGEX, " ")
+    }
+
     private fun learnSampleCues(depositSample: String, withdrawalSample: String): LearnedCues {
+        if (depositSample.isBlank() || withdrawalSample.isBlank()) {
+            return LearnedCues(emptySet(), emptySet(), emptySet(), emptySet())
+        }
         val depTokens = tokenizeNonBalanceWords(depositSample)
         val withTokens = tokenizeNonBalanceWords(withdrawalSample)
 
@@ -234,7 +268,7 @@ object BankSmsParser {
         return normalized.lines()
             .filterNot { line -> BALANCE_LINE_KEYWORDS.any { kw -> line.contains(kw) } }
             .flatMap { line ->
-                line.replace(DATE_OR_TIME_REGEX, " ")
+                stripNonAmountPatterns(line)
                     .split(Regex("[^\\p{L}]+"))
                     .map { it.trim() }
                     .filter { it.length >= 2 }
@@ -253,7 +287,7 @@ object BankSmsParser {
         var incomeScore = 0
         var expenseScore = 0
 
-        // 1. User-learned unique phrases & words from sample texts (highest authority)
+        // 1. User-learned unique phrases & words from optional sample texts (highest authority)
         cues.depositUniqueBigrams.forEach { bigram ->
             if (bigram in bodyBigrams) incomeScore += 6
         }
@@ -267,7 +301,7 @@ object BankSmsParser {
             if (word in bodyWordSet) expenseScore += 4
         }
 
-        // 2. Built-in Persian & English banking keywords
+        // 2. Built-in Iranian & international banking lexicon
         var hasExplicitBankVerb = false
         STRONG_INCOME_KEYWORDS.forEach { kw ->
             if (lowerBody.contains(kw)) {
@@ -288,17 +322,18 @@ object BankSmsParser {
             return null
         }
 
-        // 3. Fallback sign indicator on amount lines (e.g., "500,000-" or "+500,000")
-        if (incomeScore == expenseScore) {
-            normalizedBody.lines().forEach { line ->
-                val l = line.lowercase(Locale.ROOT)
-                if (BALANCE_LINE_KEYWORDS.none { l.contains(it) }) {
-                    val cleaned = DATE_OR_TIME_REGEX.replace(line, " ")
-                    NUMBER_WITH_OPTIONAL_SIGN_REGEX.findAll(cleaned).forEach { m ->
+        // 3. Inline sign indicator on amount lines (e.g., Mellat compact "500,000-" or "2,500,000+")
+        normalizedBody.lines().forEach { line ->
+            val l = line.lowercase(Locale.ROOT)
+            if (BALANCE_LINE_KEYWORDS.none { l.contains(it) }) {
+                val cleaned = stripNonAmountPatterns(line)
+                NUMBER_WITH_OPTIONAL_SIGN_REGEX.findAll(cleaned).forEach { m ->
+                    val before = cleaned.substring(0, m.range.first).lowercase(Locale.ROOT)
+                    if (!ACCOUNT_PREFIX_BEFORE_NUMBER_REGEX.containsMatchIn(before)) {
                         val lead = m.groupValues[1]
                         val trail = m.groupValues[3]
-                        if (lead == "-" || trail == "-") expenseScore += 2
-                        if (lead == "+" || trail == "+") incomeScore += 2
+                        if (lead == "-" || trail == "-") expenseScore += 3
+                        if (lead == "+" || trail == "+") incomeScore += 3
                     }
                 }
             }
@@ -317,9 +352,10 @@ object BankSmsParser {
         val amountLine = normalized.lines().firstOrNull { line ->
             BALANCE_LINE_KEYWORDS.none { line.contains(it) } &&
                 NON_AMOUNT_LINE_KEYWORDS.none { line.contains(it) } &&
-                NUMBER_WITH_OPTIONAL_SIGN_REGEX.containsMatchIn(DATE_OR_TIME_REGEX.replace(line, " "))
+                !ACCOUNT_PREFIX_BEFORE_NUMBER_REGEX.containsMatchIn(line.substringBefore(":").plus(":")) &&
+                NUMBER_WITH_OPTIONAL_SIGN_REGEX.containsMatchIn(stripNonAmountPatterns(line))
         } ?: return emptySet()
-        return amountLine.replace(DATE_OR_TIME_REGEX, " ")
+        return stripNonAmountPatterns(amountLine)
             .split(Regex("[^\\p{L}]+"))
             .map { it.trim() }
             .filter { it.length >= 2 }
@@ -341,13 +377,14 @@ object BankSmsParser {
 
             val isBalanceLine = BALANCE_LINE_KEYWORDS.any { lowerLine.contains(it) }
             val isNonAmountLine = NON_AMOUNT_LINE_KEYWORDS.any { lowerLine.contains(it) }
-            val cleanedLine = DATE_OR_TIME_REGEX.replace(line, " ")
+            val cleanedLine = stripNonAmountPatterns(line)
 
             NUMBER_WITH_OPTIONAL_SIGN_REGEX.findAll(cleanedLine).forEach { match ->
                 val rawNumStr = match.groupValues[2]
                 val digitsOnly = rawNumStr.replace(",", "")
-                // Skip card numbers, long account numbers, or tiny stray digits
+                // Skip card numbers, very long account IDs, or leading-zero account numbers (e.g. 0123456789001)
                 if (digitsOnly.length > 13) return@forEach
+                if (digitsOnly.startsWith("0") && !rawNumStr.contains(',')) return@forEach
                 val amountValue = digitsOnly.toLongOrNull() ?: return@forEach
                 if (amountValue <= 0L) return@forEach
 
@@ -358,14 +395,21 @@ object BankSmsParser {
                 val unitBefore = CURRENCY_BEFORE_REGEX.find(before)?.groupValues?.getOrNull(1)
                 val detectedUnit = parseCurrencyToken(unitAfter ?: unitBefore)
 
+                // Detect account / tracking numbers right after "حساب:", "برداشت از حساب:", "واریز به:", etc.
+                val hasAccountPrefix = ACCOUNT_PREFIX_BEFORE_NUMBER_REGEX.containsMatchIn(before)
+                if (hasAccountPrefix && detectedUnit == null && !rawNumStr.contains(',')) {
+                    return@forEach
+                }
+
                 var score = 0
-                if (detectedUnit != null) score += 12
-                if (rawNumStr.contains(',')) score += 4
+                if (detectedUnit != null) score += 14
+                if (rawNumStr.contains(',')) score += 6
                 if (amountValue >= 100L) score += 2
                 if (TRANSACTION_LINE_HINTS.any { lowerLine.contains(it) }) score += 5
-                if (match.groupValues[1].isNotEmpty() || match.groupValues[3].isNotEmpty()) score += 3
+                if (match.groupValues[1].isNotEmpty() || match.groupValues[3].isNotEmpty()) score += 5
+                if (lowerLine.contains("مبلغ")) score += 8
 
-                // Boost when words on this line match the anchor words around the amount in user's sample
+                // Boost when words on this line match the anchor words around the amount in user's optional sample
                 val anchorOverlap = preferredAnchorWords.count { lowerLine.contains(it) }
                 score += (anchorOverlap * 2).coerceAtMost(8)
 
@@ -384,6 +428,9 @@ object BankSmsParser {
                 }
                 if (isNonAmountLine && detectedUnit == null) {
                     score -= 60
+                }
+                if (hasAccountPrefix) {
+                    score -= 80
                 }
                 // Penalize 4-digit year-like numbers (e.g. 1405) with no currency or comma
                 if (digitsOnly.length == 4 && amountValue in 1390..1450 && !rawNumStr.contains(',') && detectedUnit == null) {
@@ -408,7 +455,7 @@ object BankSmsParser {
                 .filter { it >= 0 }
                 .minOrNull()
             if (balanceIdx != null) {
-                val tail = DATE_OR_TIME_REGEX.replace(line.substring(balanceIdx), " ")
+                val tail = stripNonAmountPatterns(line.substring(balanceIdx))
                 val match = NUMBER_WITH_OPTIONAL_SIGN_REGEX.find(tail)
                 val value = match?.groupValues?.getOrNull(2)?.replace(",", "")?.toLongOrNull()
                 if (value != null && value >= 0L) return value
@@ -441,6 +488,7 @@ object BankSmsParser {
     private fun convertAmount(
         rawAmount: Long,
         detectedSmsUnit: CurrencyUnit?,
+        isPersianSms: Boolean,
         currencyMode: BankSmsCurrencyMode,
         appCurrency: CurrencyUnit
     ): Long {
@@ -449,7 +497,7 @@ object BankSmsParser {
         val sourceUnit = when (currencyMode) {
             BankSmsCurrencyMode.RIAL -> CurrencyUnit.RIAL
             BankSmsCurrencyMode.TOMAN -> CurrencyUnit.TOMAN
-            BankSmsCurrencyMode.AUTO -> detectedSmsUnit ?: appCurrency
+            BankSmsCurrencyMode.AUTO -> detectedSmsUnit ?: if (isPersianSms) CurrencyUnit.RIAL else appCurrency
             BankSmsCurrencyMode.EXACT -> appCurrency
         }
 

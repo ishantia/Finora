@@ -190,13 +190,6 @@ class BankSmsStore(context: Context) {
         private const val KEY_RECENT_FINGERPRINTS = "recent_sms_fingerprints"
         private const val DEDUP_WINDOW_MS = 2L * 60L * 1000L
 
-        const val BLUBANK_NAME = "بلوبانک"
-        const val BLUBANK_DEFAULT_SENDERS = "Blu, BluBank, +983000"
-        const val BLUBANK_WITHDRAWAL_SAMPLE =
-            "بلو\nبرداشت پول\nعلیرضا عزیز، 200,000ریال از حساب شما پرید.\nموجودی: 279,482 ریال\n۱۴:۰۵\n۱۴۰۵.۰۹.۰۷"
-        const val BLUBANK_DEPOSIT_SAMPLE =
-            "بلو\nواریز پول\nعلیرضا عزیز، 2,000,000ریال به حساب شما نشست.\nموجودی: 2,179,482 ریال\n۱۳:۱۱\n۱۴۰۵.۰۹.۰۷"
-
         fun hasReceiveSmsPermission(context: Context): Boolean {
             return ContextCompat.checkSelfPermission(
                 context,
