@@ -8,12 +8,15 @@ import com.example.util.localizedLabel
 import com.example.util.localizedName
 import com.example.viewmodel.FinanceUiState
 import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
@@ -43,8 +46,8 @@ sealed interface AiAdviceUiState {
 class AiFinancialAdvisor(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    private val structuredModel by lazy {
-        val adviceSchema = Schema.obj(
+    private val adviceSchema by lazy {
+        Schema.obj(
             properties = mapOf(
                 "headline" to Schema.string("Short, encouraging title for today's financial insight"),
                 "summary" to Schema.string("One concise sentence summarizing the user's current month financial pulse"),
@@ -54,13 +57,16 @@ class AiFinancialAdvisor(context: Context) {
                 "dailyChallenge" to Schema.string("One small, achievable money-saving challenge for today")
             )
         )
+    }
+
+    private fun createStructuredModel(modelName: String): GenerativeModel =
         Firebase.ai.generativeModel(
-            modelName = MODEL_NAME,
+            modelName = modelName,
             generationConfig = generationConfig {
                 responseMimeType = "application/json"
                 responseSchema = adviceSchema
                 temperature = 0.6f
-                maxOutputTokens = 700
+                maxOutputTokens = 900
             },
             systemInstruction = content {
                 text(
@@ -70,14 +76,13 @@ class AiFinancialAdvisor(context: Context) {
                 )
             }
         )
-    }
 
-    private val chatModel by lazy {
+    private fun createChatModel(modelName: String): GenerativeModel =
         Firebase.ai.generativeModel(
-            modelName = MODEL_NAME,
+            modelName = modelName,
             generationConfig = generationConfig {
                 temperature = 0.7f
-                maxOutputTokens = 800
+                maxOutputTokens = 900
             },
             systemInstruction = content {
                 text(
@@ -87,7 +92,12 @@ class AiFinancialAdvisor(context: Context) {
                 )
             }
         )
-    }
+
+    private val primaryStructuredModel by lazy { createStructuredModel(PRIMARY_MODEL_NAME) }
+    private val fallbackStructuredModel by lazy { createStructuredModel(FALLBACK_MODEL_NAME) }
+
+    private val primaryChatModel by lazy { createChatModel(PRIMARY_MODEL_NAME) }
+    private val fallbackChatModel by lazy { createChatModel(FALLBACK_MODEL_NAME) }
 
     fun getCachedDailyAdvice(userId: String, language: AppLanguage): DailyAiAdvice? {
         val today = todayDateKey()
@@ -110,25 +120,48 @@ class AiFinancialAdvisor(context: Context) {
             }
         }
 
-        try {
-            val prompt = buildDailyAdvicePrompt(state, language)
-            val response = withTimeout(TIMEOUT_MS) {
-                structuredModel.generateContent(prompt)
+        val prompt = buildDailyAdvicePrompt(state, language)
+        val attempts = listOf(
+            PRIMARY_MODEL_NAME to primaryStructuredModel,
+            FALLBACK_MODEL_NAME to fallbackStructuredModel,
+            FALLBACK_MODEL_NAME to fallbackStructuredModel
+        )
+
+        var lastError: Exception? = null
+        for ((index, entry) in attempts.withIndex()) {
+            val (modelName, model) = entry
+            if (index > 0) {
+                delay(if (index == 1) 600L else 1_400L)
             }
-            val rawText = response.text?.trim()
-                ?: return@withContext Result.failure(IllegalStateException("پاسخی از سرویس هوش مصنوعی دریافت نشد."))
+            try {
+                val response = withTimeout(TIMEOUT_MS) {
+                    model.generateContent(prompt)
+                }
+                val rawText = response.text?.trim()
+                    ?: throw IllegalStateException("پاسخی از سرویس هوش مصنوعی دریافت نشد.")
 
-            val advice = parseAdviceJson(rawText, today)
-                ?: return@withContext Result.failure(IllegalStateException("قالب پاسخ هوش مصنوعی نامعتبر بود."))
+                val advice = parseAdviceJson(rawText, today)
+                    ?: throw IllegalStateException("قالب پاسخ هوش مصنوعی نامعتبر بود.")
 
-            prefs.edit().putString(key, serializeAdvice(advice)).apply()
-            Result.success(advice)
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to generate daily AI financial advice", e)
-            Result.failure(e)
+                prefs.edit().putString(key, serializeAdvice(advice)).apply()
+                return@withContext Result.success(advice)
+            } catch (e: TimeoutCancellationException) {
+                Log.w(TAG, "AI advice timed out on $modelName (attempt ${index + 1})", e)
+                lastError = e
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.w(TAG, "AI advice failed on $modelName (attempt ${index + 1}): ${e.localizedMessage}", e)
+                lastError = e
+                if (!isTransientOverloadError(e)) {
+                    break
+                }
+            }
         }
+
+        val failure = lastError ?: IllegalStateException("خطا در دریافت توصیه هوش مصنوعی")
+        Log.e(TAG, "Failed to generate daily AI financial advice after fallbacks", failure)
+        Result.failure(Exception(formatUserFacingError(failure, language), failure))
     }
 
     fun askFinancialQuestionStream(
@@ -152,17 +185,81 @@ class AiFinancialAdvisor(context: Context) {
             $question
         """.trimIndent()
 
-        try {
-            withTimeout(TIMEOUT_MS) {
-                chatModel.generateContentStream(fullPrompt).collect { chunk ->
-                    chunk.text?.let { if (it.isNotEmpty()) emit(it) }
+        val attempts = listOf(
+            PRIMARY_MODEL_NAME to primaryChatModel,
+            FALLBACK_MODEL_NAME to fallbackChatModel,
+            FALLBACK_MODEL_NAME to fallbackChatModel
+        )
+
+        var lastError: Exception? = null
+        for ((index, entry) in attempts.withIndex()) {
+            val (modelName, model) = entry
+            if (index > 0) {
+                delay(if (index == 1) 600L else 1_400L)
+            }
+            var emittedAnyChunk = false
+            try {
+                withTimeout(TIMEOUT_MS) {
+                    model.generateContentStream(fullPrompt).collect { chunk ->
+                        val text = chunk.text
+                        if (!text.isNullOrEmpty()) {
+                            emittedAnyChunk = true
+                            emit(text)
+                        }
+                    }
+                }
+                if (emittedAnyChunk) return@flow
+                lastError = IllegalStateException("Empty AI response")
+            } catch (e: TimeoutCancellationException) {
+                Log.w(TAG, "AI Q&A timed out on $modelName (attempt ${index + 1})", e)
+                lastError = e
+                if (emittedAnyChunk) break
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.w(TAG, "AI Q&A failed on $modelName (attempt ${index + 1}): ${e.localizedMessage}", e)
+                lastError = e
+                if (emittedAnyChunk || !isTransientOverloadError(e)) {
+                    break
                 }
             }
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to stream AI financial Q&A response", e)
-            throw e
+        }
+
+        val failure = lastError ?: IllegalStateException("Failed to stream AI financial Q&A response")
+        Log.e(TAG, "Failed to stream AI financial Q&A response after fallbacks", failure)
+        throw Exception(formatUserFacingError(failure, language), failure)
+    }
+
+    private fun isTransientOverloadError(e: Exception): Boolean {
+        if (e is TimeoutCancellationException) return true
+        val msg = buildString {
+            append(e.message.orEmpty())
+            append(' ')
+            append(e.cause?.message.orEmpty())
+        }.lowercase(Locale.US)
+        return msg.contains("high demand") ||
+            msg.contains("overloaded") ||
+            msg.contains("unavailable") ||
+            msg.contains("503") ||
+            msg.contains("429") ||
+            msg.contains("resource exhausted") ||
+            msg.contains("quota") ||
+            msg.contains("try again") ||
+            msg.contains("temporarily")
+    }
+
+    private fun formatUserFacingError(e: Exception, language: AppLanguage): String {
+        val raw = e.localizedMessage ?: e.message.orEmpty()
+        return if (isTransientOverloadError(e)) {
+            if (language == AppLanguage.FA) {
+                "سرور هوش مصنوعی الان شلوغ است (درخواست بالا). لطفاً چند ثانیه دیگر دوباره تلاش کنید.\n($raw)"
+            } else {
+                "The AI service is temporarily experiencing high demand. Please try again in a few seconds.\n($raw)"
+            }
+        } else {
+            raw.ifBlank {
+                if (language == AppLanguage.FA) "خطا در ارتباط با سرویس هوش مصنوعی." else "AI service request failed."
+            }
         }
     }
 
@@ -268,7 +365,8 @@ class AiFinancialAdvisor(context: Context) {
     companion object {
         private const val TAG = "AiFinancialAdvisor"
         private const val PREFS_NAME = "finora_ai_advisor_cache"
-        private const val MODEL_NAME = "gemini-3.8-flash"
+        private const val PRIMARY_MODEL_NAME = "gemini-3.8-flash"
+        private const val FALLBACK_MODEL_NAME = "gemini-3.5-flash-lite"
         private const val TIMEOUT_MS = 60_000L
     }
 }
