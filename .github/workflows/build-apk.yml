@@ -1,4 +1,4 @@
-name: Build & Release Finora APKs
+name: Build & Release Finora APKs (Release)
 
 on:
   push:
@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   build-and-release:
-    name: Build Split & Universal APKs
+    name: Build Signed Release APKs
     runs-on: ubuntu-latest
 
     steps:
@@ -38,30 +38,24 @@ jobs:
             yes | "$SDK_MANAGER" --licenses > /dev/null 2>&1 || true
           fi
 
-      - name: Prepare debug keystore
+      - name: Prepare Release Keystore
         env:
-          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-            echo "Using debug keystore from DEBUG_KEYSTORE_BASE64 secret"
-            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > debug.keystore
-          elif [ -f debug.keystore.base64 ]; then
-            echo "Using debug keystore from debug.keystore.base64 file"
-            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
-          elif [ ! -f debug.keystore ]; then
-            echo "::warning::debug.keystore.base64 not found and DEBUG_KEYSTORE_BASE64 secret not set! Generating a temporary keystore — Google Sign-In will fail until DEBUG_KEYSTORE_BASE64 secret is configured."
-            keytool -genkeypair -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Missing Release signing secrets! Please add RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD in GitHub Repo Settings -> Secrets and variables -> Actions."
+            exit 1
           fi
-          echo "Active APK signing certificate fingerprints:"
-          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:" || true
+
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > my-upload-key.jks
+
+          echo "Release signing certificate fingerprints (add SHA-1 & SHA-256 to Firebase Console -> Project Settings -> ir.ishantia.finora):"
+          keytool -list -v \
+            -keystore my-upload-key.jks \
+            -storepass "$STORE_PASSWORD" \
+            -alias upload | grep -E "SHA1:|SHA256:" || true
 
       - name: Restore google-services.json from secret
         env:
@@ -90,10 +84,14 @@ jobs:
         with:
           gradle-version: 9.3.1
 
-      - name: Build ABI-Split & Universal APKs
-        run: gradle :app:assembleDebug -PenableAbiSplits=true --no-daemon
+      - name: Build Signed Release ABI-Split & Universal APKs
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle :app:assembleRelease -PenableAbiSplits=true --no-daemon
 
-      - name: Package versioned ABI APKs
+      - name: Package versioned Release APKs
         id: pkg
         run: |
           VERSION_NAME=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/' || true)
@@ -102,7 +100,7 @@ jobs:
           [ -z "$VERSION_CODE" ] && VERSION_CODE="1"
 
           mkdir -p release-apks
-          APK_DIR="app/build/outputs/apk/debug"
+          APK_DIR="app/build/outputs/apk/release"
           ls -la "$APK_DIR"
 
           ARM64_SRC=$(find "$APK_DIR" -maxdepth 1 -name '*arm64-v8a*.apk' | head -n 1 || true)
@@ -113,8 +111,8 @@ jobs:
           [ -n "$ARMV7_SRC" ] && cp "$ARMV7_SRC" "release-apks/Finora-v${VERSION_NAME}-armeabi-v7a.apk"
           [ -n "$UNIV_SRC" ] && cp "$UNIV_SRC" "release-apks/Finora-v${VERSION_NAME}-universal.apk"
 
-          if [ ! -f "release-apks/Finora-v${VERSION_NAME}-universal.apk" ] && [ -f "$APK_DIR/app-debug.apk" ]; then
-            cp "$APK_DIR/app-debug.apk" "release-apks/Finora-v${VERSION_NAME}-universal.apk"
+          if [ ! -f "release-apks/Finora-v${VERSION_NAME}-universal.apk" ] && [ -f "$APK_DIR/app-release.apk" ]; then
+            cp "$APK_DIR/app-release.apk" "release-apks/Finora-v${VERSION_NAME}-universal.apk"
           fi
 
           ls -lh release-apks/
@@ -122,7 +120,7 @@ jobs:
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
           echo "tag_name=v${VERSION_NAME}" >> "$GITHUB_OUTPUT"
 
-      - name: Upload APKs to GitHub Release
+      - name: Upload Release APKs to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ steps.pkg.outputs.tag_name }}
@@ -131,11 +129,11 @@ jobs:
           COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
           FIRST_LINE_MSG=$(printf '%s' "$COMMIT_MSG" | head -n 1)
-          RELEASE_NOTES="## Finora v${VERSION_NAME} (Build ${VERSION_CODE})
+          RELEASE_NOTES="## Finora v${VERSION_NAME} (Release Build ${VERSION_CODE})
 
           **Latest commit:** \`${GITHUB_SHA::7}\` — ${FIRST_LINE_MSG:-Manual build}
 
-          ### Downloads by CPU Architecture
+          ### Signed Release APKs by CPU Architecture
           - **arm64-v8a** — Recommended for modern 64-bit Android devices (smallest size)
           - **armeabi-v7a** — For older 32-bit ARM Android devices
           - **universal** — Works on all Android devices
@@ -154,15 +152,15 @@ jobs:
               --target "$GITHUB_SHA"
           fi
 
-      - name: Upload APK artifacts
+      - name: Upload Release APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Finora-v${{ steps.pkg.outputs.version_name }}-apks
+          name: Finora-v${{ steps.pkg.outputs.version_name }}-release-apks
           path: release-apks/*.apk
           retention-days: 30
           if-no-files-found: error
 
-      - name: Send APK to Telegram
+      - name: Send Release APK to Telegram
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -188,7 +186,7 @@ jobs:
           SHORT_SHA="${GITHUB_SHA::7}"
           FIRST_LINE_MSG=$(printf '%s' "$COMMIT_MSG" | head -n 1 | cut -c1-120)
           RELEASE_URL="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG_NAME}"
-          CAPTION="🚀 Finora v${VERSION_NAME} (Build ${VERSION_CODE})
+          CAPTION="🚀 Finora v${VERSION_NAME} — Signed Release (Build ${VERSION_CODE})
           📦 پکیج: ir.ishantia.finora
           🔖 کامیت: ${SHORT_SHA} (${GITHUB_REF_NAME})
           📥 ریلیز (arm64 / armv7 / universal): ${RELEASE_URL}
@@ -204,4 +202,4 @@ jobs:
             echo "::error::Telegram upload failed: $RESPONSE"
             exit 1
           fi
-          echo "APK sent to Telegram successfully: $APK_OUT"
+          echo "Release APK sent to Telegram successfully: $APK_OUT"
