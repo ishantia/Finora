@@ -112,6 +112,9 @@ fun DashboardScreen(
     onOpenOverallBudgetEditor: () -> Unit,
     onAccountClick: (FinanceAccount) -> Unit,
     onToggleHideBalances: () -> Unit,
+    activeDebtsCount: Int = 0,
+    portfolioTotalValue: Long = 0L,
+    onOpenFinancialTool: (FinancialToolTab) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val accountMap = state.accountsWithBalance.associateBy { it.account.id }
@@ -293,6 +296,17 @@ fun DashboardScreen(
                             .testTag("quick_transfer_button")
                     )
                 }
+            }
+
+            // Smart Financial Tools Strip (Debts/Checks, Gold & Assets, Recurring, Split Bill, Categories)
+            item {
+                FinancialToolsQuickStrip(
+                    activeDebtsCount = activeDebtsCount,
+                    portfolioTotalValue = portfolioTotalValue,
+                    currency = state.currency,
+                    hideBalances = hideBalances,
+                    onOpenTool = onOpenFinancialTool
+                )
             }
 
             // Daily AI Financial Coach Card
@@ -709,6 +723,100 @@ private fun SectionHeaderRow(
         )
         TextButton(onClick = onAction) {
             Text(text = actionLabel, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun FinancialToolsQuickStrip(
+    activeDebtsCount: Int,
+    portfolioTotalValue: Long,
+    currency: CurrencyUnit,
+    hideBalances: Boolean,
+    onOpenTool: (FinancialToolTab) -> Unit
+) {
+    val language = LocalAppLanguage.current
+    val isEn = language == AppLanguage.EN
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = if (isEn) "Smart Financial Tools" else "ابزارهای پیشرفته مالی",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            items(FinancialToolTab.entries, key = { it.key }) { tab ->
+                val subtitle = when (tab) {
+                    FinancialToolTab.DEBTS -> if (activeDebtsCount > 0) {
+                        val c = formatLocalizedDigits(activeDebtsCount.toString(), language)
+                        if (isEn) "$c active" else "$c مورد فعال"
+                    } else {
+                        if (isEn) "Loans & checks" else "قسط، چک، بدهی"
+                    }
+                    FinancialToolTab.ASSETS -> if (portfolioTotalValue > 0L) {
+                        if (hideBalances) "••••" else formatLocalizedAmount(portfolioTotalValue, currency, language)
+                    } else {
+                        if (isEn) "Gold, FX, crypto" else "طلا، سکه، ارز"
+                    }
+                    FinancialToolTab.RECURRING -> if (isEn) "Auto monthly" else "ثبت خودکار ماهانه"
+                    FinancialToolTab.SPLIT_BILL -> if (isEn) "Group trips" else "حساب دُنگ گروهی"
+                    FinancialToolTab.CATEGORIES -> if (isEn) "Custom icons" else "دسته و آیکون دلخواه"
+                }
+
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .width(142.dp)
+                        .clip(MaterialTheme.shapes.large)
+                        .clickable { onOpenTool(tab) }
+                        .testTag("dashboard_tool_card_${tab.key}")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = if (isEn) tab.labelEn else tab.labelFa,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

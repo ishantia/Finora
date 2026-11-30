@@ -28,20 +28,30 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.navArgument
 import com.example.R
 import com.example.ai.AiAdviceUiState
 import com.example.backup.DriveBackupStatus
+import com.example.data.CustomCategorySpec
+import com.example.data.DebtRecord
+import com.example.data.PortfolioAsset
+import com.example.data.RecurringSchedule
 import com.example.data.SavingsGoal
+import com.example.data.SplitTransfer
 import com.example.model.BudgetProgressItem
 import com.example.model.CurrencyUnit
 import com.example.model.FinanceAccount
 import com.example.model.FinanceTransaction
 import com.example.model.TransactionType
+import com.example.security.AppLockState
 import com.example.sms.BankSmsRule
 import com.example.ui.screens.BudgetsAccountsScreen
 import com.example.ui.screens.DashboardScreen
+import com.example.ui.screens.FinancialToolTab
+import com.example.ui.screens.FinancialToolsScreen
 import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.TransactionsScreen
 import com.example.ui.screens.VisualPieReportScreen
@@ -62,6 +72,9 @@ object FinoraRoutes {
     const val ROUTE_REPORTS = "reports"
     const val ROUTE_BUDGETS = "budgets"
     const val ROUTE_VISUAL_PIE_REPORT = "visual_pie_report"
+    const val ROUTE_TOOLS_PATTERN = "tools/{tab}"
+
+    fun toolsRoute(tab: FinancialToolTab = FinancialToolTab.DEBTS): String = "tools/${tab.key}"
 
     fun tabIndexFor(route: String?): Int = when (route) {
         ROUTE_DASHBOARD -> 0
@@ -130,6 +143,12 @@ fun NavHostController.navigateToFinoraTab(route: String) {
 fun NavHostController.openVisualPieReport() {
     if (currentDestination?.route == FinoraRoutes.ROUTE_VISUAL_PIE_REPORT) return
     navigate(FinoraRoutes.ROUTE_VISUAL_PIE_REPORT) {
+        launchSingleTop = true
+    }
+}
+
+fun NavHostController.openFinancialTools(tab: FinancialToolTab = FinancialToolTab.DEBTS) {
+    navigate(FinoraRoutes.toolsRoute(tab)) {
         launchSingleTop = true
     }
 }
@@ -264,6 +283,28 @@ fun FinoraNavHost(
     onHideBalancesChanged: (Boolean) -> Unit,
     onConnectGoogleAccount: () -> Unit,
     onSignOutClick: () -> Unit,
+    lockState: AppLockState = AppLockState(),
+    onToggleAppLock: (Boolean) -> Unit = {},
+    onToggleAppLockBiometric: (Boolean) -> Unit = {},
+    onOpenPinSetup: () -> Unit = {},
+    debtRecords: List<DebtRecord> = emptyList(),
+    portfolioAssets: List<PortfolioAsset> = emptyList(),
+    recurringSchedules: List<RecurringSchedule> = emptyList(),
+    customCategories: List<CustomCategorySpec> = emptyList(),
+    onSaveDebtRecord: (DebtRecord) -> Unit = {},
+    onRecordDebtPayment: (DebtRecord, Long, Boolean) -> Unit = { _, _, _ -> },
+    onDeleteDebtRecord: (DebtRecord) -> Unit = {},
+    onSavePortfolioAsset: (PortfolioAsset) -> Unit = {},
+    onUpdateAssetUnitPrice: (PortfolioAsset, Long) -> Unit = { _, _ -> },
+    onDeletePortfolioAsset: (PortfolioAsset) -> Unit = {},
+    onSaveRecurringSchedule: (RecurringSchedule) -> Unit = {},
+    onToggleRecurringEnabled: (RecurringSchedule, Boolean) -> Unit = { _, _ -> },
+    onRunRecurringNow: (RecurringSchedule) -> Unit = {},
+    onDeleteRecurringSchedule: (RecurringSchedule) -> Unit = {},
+    onSaveCustomCategory: (CustomCategorySpec) -> Unit = {},
+    onDeleteCustomCategory: (CustomCategorySpec) -> Unit = {},
+    onRecordSplitMyShare: (String, Long) -> Unit = { _, _ -> },
+    onRecordSplitReceivables: (List<SplitTransfer>) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isRtl = language.isRtl
@@ -311,7 +352,10 @@ fun FinoraNavHost(
                 },
                 onOpenOverallBudgetEditor = onOpenOverallBudgetEditor,
                 onAccountClick = onAccountClick,
-                onToggleHideBalances = { onHideBalancesChanged(!hideBalances) }
+                onToggleHideBalances = { onHideBalancesChanged(!hideBalances) },
+                activeDebtsCount = debtRecords.count { !it.isSettled },
+                portfolioTotalValue = portfolioAssets.sumOf { it.currentValue },
+                onOpenFinancialTool = { tab -> navController.openFinancialTools(tab) }
             )
         }
 
@@ -401,7 +445,12 @@ fun FinoraNavHost(
                 onViewWhatsNew = onViewWhatsNew,
                 onExportCsvClick = onExportCsvClick,
                 onConnectGoogleAccount = onConnectGoogleAccount,
-                onSignOutClick = onSignOutClick
+                onSignOutClick = onSignOutClick,
+                lockState = lockState,
+                onToggleAppLock = onToggleAppLock,
+                onToggleAppLockBiometric = onToggleAppLockBiometric,
+                onOpenPinSetup = onOpenPinSetup,
+                onOpenFinancialTools = { navController.openFinancialTools(FinancialToolTab.DEBTS) }
             )
         }
 
@@ -421,6 +470,42 @@ fun FinoraNavHost(
                 onShareReport = onShareReport,
                 onTransactionClick = onTransactionClick,
                 onAddExpenseClick = { onQuickAddTransaction(TransactionType.EXPENSE) }
+            )
+        }
+
+        composable(
+            route = FinoraRoutes.ROUTE_TOOLS_PATTERN,
+            arguments = listOf(navArgument("tab") { type = NavType.StringType; defaultValue = FinancialToolTab.DEBTS.key }),
+            enterTransition = { detailEnterTransition() },
+            exitTransition = { detailPopExitTransition() },
+            popEnterTransition = { detailEnterTransition() },
+            popExitTransition = { detailPopExitTransition() }
+        ) { backStackEntry ->
+            val initialTab = FinancialToolTab.fromKey(backStackEntry.arguments?.getString("tab"))
+            FinancialToolsScreen(
+                initialTab = initialTab,
+                currency = state.currency,
+                accounts = state.accountsWithBalance.map { it.account },
+                accountsNetBalance = state.totalNetBalance,
+                debtRecords = debtRecords,
+                portfolioAssets = portfolioAssets,
+                recurringSchedules = recurringSchedules,
+                customCategories = customCategories,
+                onBack = { navController.popBackStack() },
+                onSaveDebtRecord = onSaveDebtRecord,
+                onRecordDebtPayment = onRecordDebtPayment,
+                onDeleteDebtRecord = onDeleteDebtRecord,
+                onSavePortfolioAsset = onSavePortfolioAsset,
+                onUpdateAssetUnitPrice = onUpdateAssetUnitPrice,
+                onDeletePortfolioAsset = onDeletePortfolioAsset,
+                onSaveRecurringSchedule = onSaveRecurringSchedule,
+                onToggleRecurringEnabled = onToggleRecurringEnabled,
+                onRunRecurringNow = onRunRecurringNow,
+                onDeleteRecurringSchedule = onDeleteRecurringSchedule,
+                onSaveCustomCategory = onSaveCustomCategory,
+                onDeleteCustomCategory = onDeleteCustomCategory,
+                onRecordSplitMyShare = onRecordSplitMyShare,
+                onRecordSplitReceivables = onRecordSplitReceivables
             )
         }
     }

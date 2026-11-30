@@ -73,7 +73,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -88,12 +91,19 @@ import com.example.auth.isFirebaseConfigured
 import com.example.auth.onGoogleSignInClicked
 import com.example.auth.signOutUser
 import com.example.backup.GoogleDriveBackupManager
+import com.example.data.AssetsPortfolioStore
+import com.example.data.CustomCategoriesStore
+import com.example.data.DebtRecord
+import com.example.data.DebtRecordKind
+import com.example.data.DebtsAndInstallmentsStore
 import com.example.data.FinanceDataSource
 import com.example.data.FinanceRepository
 import com.example.data.GuestAnalyticsRepository
 import com.example.data.LocalGuestFinanceRepository
+import com.example.data.RecurringSchedulesStore
 import com.example.data.SavingsGoal
 import com.example.data.SavingsGoalsStore
+import com.example.data.TransactionReceiptsStore
 import com.example.model.BudgetAlertItem
 import com.example.model.BudgetAlertSeverity
 import com.example.model.BudgetProgressItem
@@ -105,6 +115,8 @@ import com.example.navigation.FinoraNavHost
 import com.example.navigation.FinoraRoutes
 import com.example.navigation.MainTab
 import com.example.navigation.navigateToFinoraTab
+import com.example.security.AppLockManager
+import com.example.security.AppLockState
 import com.example.sms.BankSmsRule
 import com.example.sms.BankSmsStore
 import com.example.ui.components.AccountEditorSheet
@@ -113,9 +125,12 @@ import com.example.ui.components.AskAiAdvisorSheet
 import com.example.ui.components.BankSmsRuleEditorSheet
 import com.example.ui.components.BudgetEditorSheet
 import com.example.ui.components.CsvExportSheet
+import com.example.ui.components.CustomCategoryEditorSheet
+import com.example.ui.components.FinoraAppLockOverlay
 import com.example.ui.components.OverallBudgetEditorSheet
 import com.example.ui.components.SavingsGoalDepositDialog
 import com.example.ui.components.SavingsGoalEditorSheet
+import com.example.ui.components.SetupPinDialog
 import com.example.ui.components.TestBankSmsSheet
 import com.example.ui.components.TransactionEditorSheet
 import com.example.ui.components.TransferMoneySheet
@@ -141,6 +156,8 @@ import com.example.util.LocalAppStrings
 import com.example.util.PersianCalendarUtils
 import com.example.viewmodel.FinanceUiState
 import com.example.viewmodel.FinanceViewModel
+import com.example.widget.FinoraSummaryWidgetProvider
+import com.example.worker.FinoraAutomationEngine
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -152,16 +169,43 @@ private enum class RootSessionState { AUTH, GOOGLE_USER, GUEST }
 private enum class PendingDriveAction { NONE, BACKUP_NOW, RESTORE, ENABLE_AUTO_BACKUP }
 
 class MainActivity : ComponentActivity() {
+    private val pendingWidgetQuickAction = mutableStateOf<String?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra(FinoraSummaryWidgetProvider.EXTRA_QUICK_ACTION)?.let { action ->
+            pendingWidgetQuickAction.value = action
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // STEP 1: Configure Firebase App Check BEFORE setContent, ViewModels, or any Firebase call
         configureAppCheck(this, intent)
         enableEdgeToEdge()
+        intent?.getStringExtra(FinoraSummaryWidgetProvider.EXTRA_QUICK_ACTION)?.let { action ->
+            pendingWidgetQuickAction.value = action
+        }
         // Capture prior install evidence before any first-run preference writes
         val hadPriorInstall = AppUpdateManager.hasPriorInstallEvidence(applicationContext)
         val appPreferences = AppPreferences(applicationContext)
         setContent {
             var customization by remember { mutableStateOf(appPreferences.load()) }
+            var lockState by remember { mutableStateOf(AppLockManager.loadState(applicationContext)) }
+            var isAppUnlocked by remember { mutableStateOf(!lockState.isEnabled) }
+            var showSetupPinDialog by remember { mutableStateOf(false) }
+
+            val lifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner, lockState.isEnabled) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_STOP && lockState.isEnabled) {
+                        isAppUnlocked = false
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
 
             FinoraTheme(
                 themeMode = customization.themeMode,
@@ -174,38 +218,70 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    AppRoot(
-                        appPreferences = appPreferences,
-                        hadPriorInstall = hadPriorInstall,
-                        customization = customization,
-                        onThemeModeChange = { mode ->
-                            appPreferences.setThemeMode(mode)
-                            customization = customization.copy(themeMode = mode)
-                        },
-                        onThemePaletteChange = { palette ->
-                            appPreferences.setThemePalette(palette)
-                            customization = customization.copy(themePalette = palette)
-                        },
-                        onCornerStyleChange = { style ->
-                            appPreferences.setCornerStyle(style)
-                            customization = customization.copy(cornerStyle = style)
-                        },
-                        onLanguageChange = { lang ->
-                            appPreferences.setLanguage(lang)
-                            customization = customization.copy(language = lang)
-                        },
-                        onHideBalancesChange = { hide ->
-                            appPreferences.setHideBalances(hide)
-                            customization = customization.copy(hideBalances = hide)
-                        },
-                        onOnboardingCurrencyChange = { currency ->
-                            appPreferences.setPreferredCurrency(currency, fromOnboarding = true)
-                            customization = customization.copy(
-                                preferredCurrency = currency,
-                                hasExplicitOnboardingCurrency = true
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        AppRoot(
+                            appPreferences = appPreferences,
+                            hadPriorInstall = hadPriorInstall,
+                            customization = customization,
+                            lockState = lockState,
+                            pendingWidgetQuickAction = pendingWidgetQuickAction.value,
+                            onConsumeWidgetQuickAction = { pendingWidgetQuickAction.value = null },
+                            onToggleAppLock = { enabled ->
+                                lockState = AppLockManager.setLockEnabled(applicationContext, enabled)
+                                if (!lockState.isEnabled) isAppUnlocked = true
+                            },
+                            onToggleAppLockBiometric = { enabled ->
+                                lockState = AppLockManager.setBiometricEnabled(applicationContext, enabled)
+                            },
+                            onOpenPinSetup = { showSetupPinDialog = true },
+                            onThemeModeChange = { mode ->
+                                appPreferences.setThemeMode(mode)
+                                customization = customization.copy(themeMode = mode)
+                            },
+                            onThemePaletteChange = { palette ->
+                                appPreferences.setThemePalette(palette)
+                                customization = customization.copy(themePalette = palette)
+                            },
+                            onCornerStyleChange = { style ->
+                                appPreferences.setCornerStyle(style)
+                                customization = customization.copy(cornerStyle = style)
+                            },
+                            onLanguageChange = { lang ->
+                                appPreferences.setLanguage(lang)
+                                customization = customization.copy(language = lang)
+                            },
+                            onHideBalancesChange = { hide ->
+                                appPreferences.setHideBalances(hide)
+                                customization = customization.copy(hideBalances = hide)
+                            },
+                            onOnboardingCurrencyChange = { currency ->
+                                appPreferences.setPreferredCurrency(currency, fromOnboarding = true)
+                                customization = customization.copy(
+                                    preferredCurrency = currency,
+                                    hasExplicitOnboardingCurrency = true
+                                )
+                            }
+                        )
+
+                        if (lockState.isEnabled && !isAppUnlocked) {
+                            FinoraAppLockOverlay(
+                                lockState = lockState,
+                                onUnlocked = { isAppUnlocked = true }
                             )
                         }
-                    )
+
+                        if (showSetupPinDialog) {
+                            SetupPinDialog(
+                                hasExistingPin = lockState.hasPin,
+                                onConfirmPin = { newPin ->
+                                    lockState = AppLockManager.setPinAndEnable(applicationContext, newPin)
+                                    isAppUnlocked = true
+                                    showSetupPinDialog = false
+                                },
+                                onDismiss = { showSetupPinDialog = false }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -217,6 +293,12 @@ private fun AppRoot(
     appPreferences: AppPreferences,
     hadPriorInstall: Boolean,
     customization: AppCustomizationState,
+    lockState: AppLockState,
+    pendingWidgetQuickAction: String?,
+    onConsumeWidgetQuickAction: () -> Unit,
+    onToggleAppLock: (Boolean) -> Unit,
+    onToggleAppLockBiometric: (Boolean) -> Unit,
+    onOpenPinSetup: () -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onThemePaletteChange: (AppThemePalette) -> Unit,
     onCornerStyleChange: (CornerStyle) -> Unit,
@@ -299,6 +381,12 @@ private fun AppRoot(
                             guestProfile = null,
                             hadPriorInstall = hadPriorInstall,
                             customization = customization,
+                            lockState = lockState,
+                            pendingWidgetQuickAction = pendingWidgetQuickAction,
+                            onConsumeWidgetQuickAction = onConsumeWidgetQuickAction,
+                            onToggleAppLock = onToggleAppLock,
+                            onToggleAppLockBiometric = onToggleAppLockBiometric,
+                            onOpenPinSetup = onOpenPinSetup,
                             onThemeModeChange = onThemeModeChange,
                             onThemePaletteChange = onThemePaletteChange,
                             onCornerStyleChange = onCornerStyleChange,
@@ -322,6 +410,12 @@ private fun AppRoot(
                         guestProfile = guestProfile,
                         hadPriorInstall = hadPriorInstall,
                         customization = customization,
+                        lockState = lockState,
+                        pendingWidgetQuickAction = pendingWidgetQuickAction,
+                        onConsumeWidgetQuickAction = onConsumeWidgetQuickAction,
+                        onToggleAppLock = onToggleAppLock,
+                        onToggleAppLockBiometric = onToggleAppLockBiometric,
+                        onOpenPinSetup = onOpenPinSetup,
                         onThemeModeChange = onThemeModeChange,
                         onThemePaletteChange = onThemePaletteChange,
                         onCornerStyleChange = onCornerStyleChange,
@@ -408,6 +502,12 @@ private fun AuthenticatedFinanceApp(
     guestProfile: GuestProfile?,
     hadPriorInstall: Boolean,
     customization: AppCustomizationState,
+    lockState: AppLockState,
+    pendingWidgetQuickAction: String?,
+    onConsumeWidgetQuickAction: () -> Unit,
+    onToggleAppLock: (Boolean) -> Unit,
+    onToggleAppLockBiometric: (Boolean) -> Unit,
+    onOpenPinSetup: () -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onThemePaletteChange: (AppThemePalette) -> Unit,
     onCornerStyleChange: (CornerStyle) -> Unit,
@@ -455,7 +555,7 @@ private fun AuthenticatedFinanceApp(
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: FinoraRoutes.ROUTE_DASHBOARD
-    val isVisualPieReport = currentRoute == FinoraRoutes.ROUTE_VISUAL_PIE_REPORT
+    val isDetailScreen = currentRoute == FinoraRoutes.ROUTE_VISUAL_PIE_REPORT || currentRoute.startsWith("tools")
     val snackbarHostState = remember { SnackbarHostState() }
     var isConnectingGoogle by remember { mutableStateOf(false) }
 
@@ -558,6 +658,25 @@ private fun AuthenticatedFinanceApp(
     }
     var showSavingsGoalSheet by remember { mutableStateOf(false) }
     var depositTargetGoal by remember { mutableStateOf<SavingsGoal?>(null) }
+
+    // Smart Financial Tools Stores (Debts/Checks, Gold & Assets, Recurring, Custom Categories, Receipt Photos)
+    val debtsStore = remember(context) { DebtsAndInstallmentsStore(context) }
+    var debtRecords by remember(currentUserId) { mutableStateOf(debtsStore.loadRecords(currentUserId)) }
+
+    val assetsStore = remember(context) { AssetsPortfolioStore(context) }
+    var portfolioAssets by remember(currentUserId) { mutableStateOf(assetsStore.loadAssets(currentUserId)) }
+
+    val recurringStore = remember(context) { RecurringSchedulesStore(context) }
+    var recurringSchedules by remember(currentUserId) { mutableStateOf(recurringStore.loadSchedules(currentUserId)) }
+
+    val customCategoriesStore = remember(context) { CustomCategoriesStore(context) }
+    var customCategories by remember(currentUserId) {
+        mutableStateOf(customCategoriesStore.loadAndSyncToCatalog(currentUserId))
+    }
+    var customCategoriesVersion by remember { mutableIntStateOf(0) }
+    var inlineCategoryEditorType by remember { mutableStateOf<TransactionType?>(null) }
+
+    val receiptsStore = remember(context) { TransactionReceiptsStore(context) }
 
     // AI Financial Advisor (Firebase AI Logic — signed-in account only)
     val aiAdvisor = remember(context) { AiFinancialAdvisor(context) }
@@ -748,16 +867,59 @@ private fun AuthenticatedFinanceApp(
             }
     }
 
-    // Keep local snapshot fresh for the midnight Drive backup worker
-    LaunchedEffect(uiState, savingsGoals) {
+    // Schedule periodic automation checks & run due recurring/debt checks on session start
+    LaunchedEffect(currentUserId) {
+        FinoraAutomationEngine.ensureChannel(context)
+        FinoraAutomationEngine.schedulePeriodicChecks(context)
+        val summary = FinoraAutomationEngine.runDueChecksForSession(
+            context = context,
+            userId = currentUserId,
+            dataSource = dataSourceForSession,
+            currency = customization.preferredCurrency
+        )
+        if (summary.autoRecordedCount > 0 || summary.debtRemindersSent > 0) {
+            recurringSchedules = recurringStore.loadSchedules(currentUserId)
+            debtRecords = debtsStore.loadRecords(currentUserId)
+        }
+        if (summary.autoRecordedCount > 0) {
+            val countStr = if (customization.language == AppLanguage.EN) {
+                "${summary.autoRecordedCount} recurring transaction(s) recorded automatically"
+            } else {
+                "${PersianCalendarUtils.toPersianDigits(summary.autoRecordedCount.toString())} تراکنش تکرارشونده به‌صورت خودکار ثبت شد"
+            }
+            viewModel.showFeedback(countStr)
+        }
+    }
+
+    // Keep local snapshot & Home Screen Widget fresh whenever balances or preferences change
+    LaunchedEffect(uiState, savingsGoals, customization.language, customization.hideBalances) {
         val ready = uiState as? FinanceUiState.Ready ?: return@LaunchedEffect
         GoogleDriveBackupManager.cacheLocalSnapshot(context, currentUserId, ready)
+        FinoraSummaryWidgetProvider.saveSnapshotAndRefresh(
+            context = context,
+            netBalance = ready.totalNetBalance,
+            monthIncome = ready.monthlyReport.totalIncome,
+            monthExpense = ready.monthlyReport.totalExpense,
+            currency = ready.currency,
+            language = customization.language,
+            hideBalances = customization.hideBalances
+        )
     }
 
     // Modal Sheet & Alert states
     var showTransactionSheet by remember { mutableStateOf(false) }
     var editingTransaction by remember { mutableStateOf<FinanceTransaction?>(null) }
     var initialTxType by remember { mutableStateOf(TransactionType.EXPENSE) }
+
+    // Handle Home Screen Widget "+ Add Expense" quick action deep link
+    LaunchedEffect(pendingWidgetQuickAction, uiState is FinanceUiState.Ready) {
+        if (pendingWidgetQuickAction == FinoraSummaryWidgetProvider.ACTION_QUICK_ADD_EXPENSE && uiState is FinanceUiState.Ready) {
+            editingTransaction = null
+            initialTxType = TransactionType.EXPENSE
+            showTransactionSheet = true
+            onConsumeWidgetQuickAction()
+        }
+    }
 
     var showTransferSheet by remember { mutableStateOf(false) }
 
@@ -815,7 +977,7 @@ private fun AuthenticatedFinanceApp(
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
                 AnimatedVisibility(
-                    visible = !useNavigationRail && !isVisualPieReport,
+                    visible = !useNavigationRail && !isDetailScreen,
                     enter = fadeIn(tween(220)) + expandVertically(tween(240, easing = FastOutSlowInEasing)),
                     exit = fadeOut(tween(180)) + shrinkVertically(tween(200, easing = FastOutSlowInEasing))
                 ) {
@@ -875,7 +1037,7 @@ private fun AuthenticatedFinanceApp(
                     .padding(innerPadding)
             ) {
                 AnimatedVisibility(
-                    visible = useNavigationRail && !isVisualPieReport,
+                    visible = useNavigationRail && !isDetailScreen,
                     enter = fadeIn(tween(220)) + expandHorizontally(tween(240, easing = FastOutSlowInEasing)),
                     exit = fadeOut(tween(180)) + shrinkHorizontally(tween(200, easing = FastOutSlowInEasing))
                 ) {
@@ -1173,17 +1335,192 @@ private fun AuthenticatedFinanceApp(
                                         signOutUser(credentialManager, scope)
                                     }
                                 },
+                                lockState = lockState,
+                                onToggleAppLock = onToggleAppLock,
+                                onToggleAppLockBiometric = onToggleAppLockBiometric,
+                                onOpenPinSetup = onOpenPinSetup,
+                                debtRecords = debtRecords,
+                                portfolioAssets = portfolioAssets,
+                                recurringSchedules = recurringSchedules,
+                                customCategories = customCategories,
+                                onSaveDebtRecord = { rec ->
+                                    debtRecords = debtsStore.upsertRecord(currentUserId, rec)
+                                    viewModel.showFeedback(
+                                        if (customization.language == AppLanguage.EN) "Record saved" else "رکورد «${rec.title}» ذخیره شد"
+                                    )
+                                },
+                                onRecordDebtPayment = { rec, amount, alsoCreateTx ->
+                                    debtRecords = debtsStore.recordPayment(currentUserId, rec.id, amount)
+                                    if (alsoCreateTx) {
+                                        val firstAccId = state.accountsWithBalance.firstOrNull()?.account?.id.orEmpty()
+                                        if (firstAccId.isNotBlank()) {
+                                            val txType = if (rec.kind.isOutgoingMoney) TransactionType.EXPENSE else TransactionType.INCOME
+                                            val catId = if (txType == TransactionType.EXPENSE) "bills" else "other_income"
+                                            viewModel.saveTransaction(
+                                                existingId = null,
+                                                title = "${rec.kind.labelFa}: ${rec.title}",
+                                                amount = amount,
+                                                type = txType,
+                                                categoryId = catId,
+                                                accountId = firstAccId,
+                                                dateEpochMillis = System.currentTimeMillis(),
+                                                note = rec.counterparty.takeIf { it.isNotBlank() }?.let { "طرف حساب: $it" },
+                                                recurring = false
+                                            ) {}
+                                        }
+                                    } else {
+                                        viewModel.showFeedback(
+                                            if (customization.language == AppLanguage.EN) "Payment recorded" else "پرداخت برای «${rec.title}» ثبت شد"
+                                        )
+                                    }
+                                },
+                                onDeleteDebtRecord = { rec ->
+                                    debtRecords = debtsStore.deleteRecord(currentUserId, rec.id)
+                                    viewModel.showFeedback(
+                                        if (customization.language == AppLanguage.EN) "Record deleted" else "رکورد «${rec.title}» حذف شد"
+                                    )
+                                },
+                                onSavePortfolioAsset = { asset ->
+                                    portfolioAssets = assetsStore.upsertAsset(currentUserId, asset)
+                                    viewModel.showFeedback(
+                                        if (customization.language == AppLanguage.EN) "Asset saved" else "دارایی «${asset.title}» ذخیره شد"
+                                    )
+                                },
+                                onUpdateAssetUnitPrice = { asset, newPrice ->
+                                    portfolioAssets = assetsStore.updateUnitPrice(currentUserId, asset.id, newPrice)
+                                    viewModel.showFeedback(
+                                        if (customization.language == AppLanguage.EN) "Market price updated" else "نرخ روز «${asset.title}» بروزرسانی شد"
+                                    )
+                                },
+                                onDeletePortfolioAsset = { asset ->
+                                    portfolioAssets = assetsStore.deleteAsset(currentUserId, asset.id)
+                                    viewModel.showFeedback(
+                                        if (customization.language == AppLanguage.EN) "Asset deleted" else "دارایی «${asset.title}» حذف شد"
+                                    )
+                                },
+                                onSaveRecurringSchedule = { sched ->
+                                    recurringSchedules = recurringStore.upsertSchedule(currentUserId, sched)
+                                    viewModel.showFeedback(
+                                        if (customization.language == AppLanguage.EN) "Recurring rule saved" else "زمان‌بندی «${sched.title}» ذخیره شد"
+                                    )
+                                },
+                                onToggleRecurringEnabled = { sched, enabled ->
+                                    recurringSchedules = recurringStore.toggleEnabled(currentUserId, sched.id, enabled)
+                                },
+                                onRunRecurringNow = { sched ->
+                                    val accs = state.accountsWithBalance.map { it.account }
+                                    val targetAccId = sched.accountId.takeIf { id -> accs.any { it.id == id } }
+                                        ?: accs.firstOrNull()?.id.orEmpty()
+                                    if (targetAccId.isNotBlank()) {
+                                        viewModel.saveTransaction(
+                                            existingId = null,
+                                            title = sched.title,
+                                            amount = sched.amount,
+                                            type = sched.type,
+                                            categoryId = sched.categoryId,
+                                            accountId = targetAccId,
+                                            dateEpochMillis = System.currentTimeMillis(),
+                                            note = sched.note.ifBlank { "ثبت از زمان‌بندی تکرارشونده" },
+                                            recurring = true
+                                        ) {
+                                            recurringSchedules = recurringStore.markExecutedAndAdvance(currentUserId, sched.id)
+                                        }
+                                    }
+                                },
+                                onDeleteRecurringSchedule = { sched ->
+                                    recurringSchedules = recurringStore.deleteSchedule(currentUserId, sched.id)
+                                    viewModel.showFeedback(
+                                        if (customization.language == AppLanguage.EN) "Recurring rule deleted" else "زمان‌بندی «${sched.title}» حذف شد"
+                                    )
+                                },
+                                onSaveCustomCategory = { spec ->
+                                    customCategories = customCategoriesStore.upsertCategory(currentUserId, spec)
+                                    customCategoriesVersion++
+                                    viewModel.showFeedback(
+                                        if (customization.language == AppLanguage.EN) "Category created" else "دسته‌بندی «${spec.name}» اضافه شد"
+                                    )
+                                },
+                                onDeleteCustomCategory = { spec ->
+                                    customCategories = customCategoriesStore.deleteCategory(currentUserId, spec.id)
+                                    customCategoriesVersion++
+                                    viewModel.showFeedback(
+                                        if (customization.language == AppLanguage.EN) "Category deleted" else "دسته‌بندی «${spec.name}» حذف شد"
+                                    )
+                                },
+                                onRecordSplitMyShare = { title, shareAmount ->
+                                    val accId = state.accountsWithBalance.firstOrNull()?.account?.id.orEmpty()
+                                    if (accId.isNotBlank() && shareAmount > 0L) {
+                                        viewModel.saveTransaction(
+                                            existingId = null,
+                                            title = title,
+                                            amount = shareAmount,
+                                            type = TransactionType.EXPENSE,
+                                            categoryId = "entertainment",
+                                            accountId = accId,
+                                            dateEpochMillis = System.currentTimeMillis(),
+                                            note = "ثبت خودکار از ماشین‌حساب دُنگ سفر فینورا",
+                                            recurring = false
+                                        ) {}
+                                    }
+                                },
+                                onRecordSplitReceivables = { transfers ->
+                                    var updated = debtRecords
+                                    transfers.forEach { t ->
+                                        val rec = DebtRecord(
+                                            kind = DebtRecordKind.RECEIVABLE,
+                                            title = "دُنگ از ${t.fromParticipant.name}",
+                                            counterparty = t.fromParticipant.name,
+                                            totalAmount = t.amount,
+                                            note = "تسویه دُنگ گروهی (پرداخت به ${t.toParticipant.name})"
+                                        )
+                                        updated = debtsStore.upsertRecord(currentUserId, rec)
+                                    }
+                                    debtRecords = updated
+                                    viewModel.showFeedback(
+                                        if (customization.language == AppLanguage.EN) {
+                                            "Saved ${transfers.size} receivable(s) to Debts tracker"
+                                        } else {
+                                            "${PersianCalendarUtils.toPersianDigits(transfers.size.toString())} طلب در بخش اقساط و بدهی ثبت شد"
+                                        }
+                                    )
+                                },
                                 modifier = Modifier.fillMaxSize()
                             )
 
                             // Modal Bottom Sheets
                             if (showTransactionSheet) {
+                                val existingReceiptPath = remember(editingTransaction?.id) {
+                                    editingTransaction?.let { tx ->
+                                        receiptsStore.getReceiptPath(tx.id)
+                                            ?: receiptsStore.getReceiptPath(
+                                                TransactionReceiptsStore.fingerprintKey(tx.dateEpochMillis, tx.amount, tx.title)
+                                            )
+                                    }
+                                }
                                 TransactionEditorSheet(
                                     existingTransaction = editingTransaction,
                                     initialType = initialTxType,
                                     accounts = state.accountsWithBalance.map { it.account },
                                     currency = state.currency,
                                     isSubmitting = isSubmitting,
+                                    initialReceiptPath = existingReceiptPath,
+                                    customCategoriesVersion = customCategoriesVersion,
+                                    onImportReceiptUri = { uri -> receiptsStore.importFromPhotoPickerUri(uri) },
+                                    onAddCustomCategoryClick = { type -> inlineCategoryEditorType = type },
+                                    onReceiptFinalized = { savedPath, existingId, epoch, amount, title ->
+                                        val fpKey = TransactionReceiptsStore.fingerprintKey(epoch, amount, title)
+                                        if (savedPath != null) {
+                                            if (!existingId.isNullOrBlank()) {
+                                                receiptsStore.attachReceipt(existingId, savedPath)
+                                            }
+                                            receiptsStore.attachReceipt(fpKey, savedPath)
+                                        } else {
+                                            if (!existingId.isNullOrBlank()) {
+                                                receiptsStore.removeReceipt(existingId)
+                                            }
+                                            receiptsStore.removeReceipt(fpKey)
+                                        }
+                                    },
                                     onDismiss = { showTransactionSheet = false },
                                     onSave = { id, title, amount, type, catId, accId, epoch, note, recurring ->
                                         viewModel.saveTransaction(
@@ -1201,10 +1538,26 @@ private fun AuthenticatedFinanceApp(
                                         }
                                     },
                                     onDelete = { txId ->
+                                        receiptsStore.removeReceipt(txId)
                                         viewModel.deleteTransaction(txId) {
                                             showTransactionSheet = false
                                         }
                                     }
+                                )
+                            }
+
+                            inlineCategoryEditorType?.let { initialCatType ->
+                                CustomCategoryEditorSheet(
+                                    initialType = initialCatType,
+                                    onSave = { spec ->
+                                        customCategories = customCategoriesStore.upsertCategory(currentUserId, spec)
+                                        customCategoriesVersion++
+                                        inlineCategoryEditorType = null
+                                        viewModel.showFeedback(
+                                            if (customization.language == AppLanguage.EN) "Category created" else "دسته‌بندی «${spec.name}» ساخته شد"
+                                        )
+                                    },
+                                    onDismiss = { inlineCategoryEditorType = null }
                                 )
                             }
 

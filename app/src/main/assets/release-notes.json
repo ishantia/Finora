@@ -1,6 +1,65 @@
 {
   "releases": [
     {
+      "version": "1.7.0",
+      "versionCode": 10,
+      "dateFa": "آذر ۱۴۰۵",
+      "dateEn": "Nov 2026",
+      "summaryFa": "به‌روزرسانی بزرگ فینورا با ۷ قابلیت کاربردی جدید: مدیریت اقساط و چک با یادآور، قفل امنیتی با رمز و اثر انگشت، ویجت صفحه اصلی، پورتفوی طلا و ارز، تراکنش‌های تکرارشونده خودکار، دسته‌بندی سفارشی + پیوست عکس رسید و ماشین‌حساب دُنگ سفر.",
+      "summaryEn": "Major Finora update introducing 7 powerful tools: Debts/Installments/Checks with reminders, 4-digit PIN & Biometric App Lock, Home Screen Widget, Gold/FX Asset Portfolio, Automated Recurring Transactions, Custom Categories + Receipt Photos, and Split Bill Calculator.",
+      "changes": [
+        {
+          "type": "feature",
+          "titleFa": "مدیریت بدهی، طلب، اقساط وام و چک با یادآور سررسید",
+          "descriptionFa": "تمام اقساط ماهانه، چک‌های داده‌شده یا گرفته‌شده و بدهی‌ها را با تاریخ سررسید شمسی ثبت کنید، پیشرفت تسویه را ببینید، پرداخت قسط را مستقیم به تراکنش وصل کنید و پیش از سررسید اعلان یادآور بگیرید.",
+          "titleEn": "Debts, Installments & Checks Tracker",
+          "descriptionEn": "Track loans, installments, issued/received checks, and IOUs with Jalali due dates, partial payments, optional auto-transaction logging, and proactive due-date notifications."
+        },
+        {
+          "type": "feature",
+          "titleFa": "قفل امنیتی برنامه با رمز ۴ رقمی و اثر انگشت / چهره",
+          "descriptionFa": "از بخش تنظیمات می‌توانید برای فینورا رمز ۴ رقمی بگذارید و بازگشایی سریع با اثر انگشت یا تشخیص چهره گوشی را فعال کنید تا اطلاعات مالی شما کاملاً ایمن بماند.",
+          "titleEn": "App Security Lock (PIN & Biometrics)",
+          "descriptionEn": "Lock Finora automatically when leaving the app with a salted 4-digit PIN and native Android fingerprint/face unlock."
+        },
+        {
+          "type": "feature",
+          "titleFa": "ویجت زنده صفحه اصلی گوشی (Home Screen Widget)",
+          "descriptionFa": "بدون باز کردن برنامه، موجودی کل، درآمد و هزینه این ماه را روی صفحه اصلی گوشی ببینید و تنها با یک لمس روی «+ ثبت هزینه» مستقیم فرم ثبت خرج را باز کنید.",
+          "titleEn": "Live Home Screen Widget",
+          "descriptionEn": "View your total balance, monthly income, and monthly expense right on your Android home screen with a 1-tap Quick Add Expense button."
+        },
+        {
+          "type": "feature",
+          "titleFa": "ردیابی سبد دارایی (طلا، سکه، دلار، صندوق و رمزارز)",
+          "descriptionFa": "دارایی‌های سرمایه‌ای خود را با مقدار و قیمت خرید ثبت کنید، با یک کلیک نرخ روز را آپدیت کنید و سود/زیان و «ارزش خالص واقعی کل» (حساب‌ها + دارایی‌ها) را ببینید.",
+          "titleEn": "Assets & Investment Portfolio",
+          "descriptionEn": "Track gold, coins, FX, funds, and crypto with 1-tap market price updates, live profit/loss tracking, and combined Real Net Worth."
+        },
+        {
+          "type": "feature",
+          "titleFa": "تراکنش‌های تکرارشونده خودکار (اجاره، حقوق، اشتراک‌ها)",
+          "descriptionFa": "هزینه‌ها یا درآمدهای هفتگی، ماهانه و سالانه را زمان‌بندی کنید تا فینورا در موعد مقرر به‌صورت خودکار آن‌ها را در حساب شما ثبت کند یا یادآوری بفرستد.",
+          "titleEn": "Automated Recurring Transactions",
+          "descriptionEn": "Schedule weekly, monthly, or yearly rent, salary, and subscriptions with automatic ledger recording or reminder-only mode."
+        },
+        {
+          "type": "feature",
+          "titleFa": "دسته‌بندی‌های سفارشی + پیوست عکس رسید و فاکتور",
+          "descriptionFa": "دسته‌بندی دلخواه خودتان را با آیکون و رنگ اختصاصی بسازید و هنگام ثبت تراکنش، عکس فیش یا فاکتور را (بدون نیاز به دسترسی گالری) به تراکنش پیوست کنید.",
+          "titleEn": "Custom Categories & Receipt Photo Attachment",
+          "descriptionEn": "Create custom income/expense categories with your chosen icon and color, and attach receipt photos securely via Android's zero-permission Photo Picker."
+        },
+        {
+          "type": "feature",
+          "titleFa": "ماشین‌حساب دُنگ سفر و هزینه‌های گروهی",
+          "descriptionFa": "هزینه‌های جمعی سفر یا دورهمی را وارد کنید تا فینورا با کمترین تعداد کارت‌به‌کارت تسویه را محاسبه کند و سهم شما یا طلب‌هایتان را با یک لمس در برنامه ثبت کند.",
+          "titleEn": "Group Split Bill Calculator",
+          "descriptionEn": "Calculate minimal settlement transfers for trips and group outings, then log your share or save receivables to the Debts tracker in one tap."
+        }
+      ]
+    },
+    {
       "version": "1.6.0",
       "versionCode": 9,
       "dateFa": "آذر ۱۴۰۵",

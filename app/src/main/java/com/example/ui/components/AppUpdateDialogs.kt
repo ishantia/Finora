@@ -471,10 +471,11 @@ fun WhatsNewChangelogDialog(
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 14.dp)
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Button(
                         onClick = onDismiss,
@@ -497,6 +498,7 @@ fun WhatsNewChangelogDialog(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    InlineDeveloperCreditFooter()
                 }
             }
         }

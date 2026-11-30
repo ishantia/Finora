@@ -146,7 +146,7 @@ data class FinanceCategory(
 )
 
 object CategoryCatalog {
-    val expenseCategories: List<FinanceCategory> = listOf(
+    val builtInExpenseCategories: List<FinanceCategory> = listOf(
         FinanceCategory("food", "خوراک و رستوران", TransactionType.EXPENSE, Icons.Rounded.Restaurant, ChartColor2),
         FinanceCategory("groceries", "سوپرمارکت", TransactionType.EXPENSE, Icons.Rounded.ShoppingCart, ChartColor3),
         FinanceCategory("transport", "حمل‌ونقل", TransactionType.EXPENSE, Icons.Rounded.DirectionsCar, ChartColor4),
@@ -161,7 +161,7 @@ object CategoryCatalog {
         FinanceCategory("other_expense", "سایر هزینه‌ها", TransactionType.EXPENSE, Icons.Rounded.MoreHoriz, ChartColor12)
     )
 
-    val incomeCategories: List<FinanceCategory> = listOf(
+    val builtInIncomeCategories: List<FinanceCategory> = listOf(
         FinanceCategory("salary", "حقوق و دستمزد", TransactionType.INCOME, Icons.Rounded.Work, ChartColor1),
         FinanceCategory("freelance", "کار آزاد و پروژه", TransactionType.INCOME, Icons.Rounded.AutoAwesome, ChartColor6),
         FinanceCategory("business", "کسب‌وکار", TransactionType.INCOME, Icons.Rounded.BusinessCenter, ChartColor4),
@@ -170,10 +170,24 @@ object CategoryCatalog {
         FinanceCategory("other_income", "سایر درآمدها", TransactionType.INCOME, Icons.Rounded.MoreHoriz, ChartColor12)
     )
 
-    val allCategories: List<FinanceCategory> = expenseCategories + incomeCategories
+    @Volatile
+    private var customCategories: List<FinanceCategory> = emptyList()
+
+    fun setCustomCategories(categories: List<FinanceCategory>) {
+        customCategories = categories
+    }
+
+    val expenseCategories: List<FinanceCategory>
+        get() = builtInExpenseCategories + customCategories.filter { it.type == TransactionType.EXPENSE }
+
+    val incomeCategories: List<FinanceCategory>
+        get() = builtInIncomeCategories + customCategories.filter { it.type == TransactionType.INCOME }
+
+    val allCategories: List<FinanceCategory>
+        get() = expenseCategories + incomeCategories
 
     fun byId(id: String): FinanceCategory =
-        allCategories.firstOrNull { it.id == id } ?: expenseCategories.last()
+        allCategories.firstOrNull { it.id == id } ?: builtInExpenseCategories.last()
 
     fun forType(type: TransactionType): List<FinanceCategory> =
         if (type == TransactionType.EXPENSE) expenseCategories else incomeCategories

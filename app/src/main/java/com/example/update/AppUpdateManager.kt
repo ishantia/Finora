@@ -54,7 +54,10 @@ object AppUpdateManager {
         "finora_guest_local_store",
         "finora_bank_sms_prefs",
         "finora_drive_backup_prefs",
-        "finora_budget_alerts"
+        "finora_budget_alerts",
+        "finora_debts_installments",
+        "finora_assets_portfolio",
+        "finora_app_lock_prefs"
     )
 
     private val httpClient by lazy {

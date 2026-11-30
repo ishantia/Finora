@@ -71,6 +71,7 @@ import com.example.auth.attemptAutoSignIn
 import com.example.auth.onGoogleSignInClicked
 import com.example.model.CurrencyUnit
 import com.example.ui.components.GuestRegistrationSheet
+import com.example.ui.components.InlineDeveloperCreditFooter
 import com.example.ui.theme.LocalFinanceColors
 import com.example.util.AppLanguage
 import com.example.util.GuestProfile
@@ -438,6 +439,8 @@ fun AuthScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
+                Spacer(modifier = Modifier.height(6.dp))
+                InlineDeveloperCreditFooter()
             }
         }
 

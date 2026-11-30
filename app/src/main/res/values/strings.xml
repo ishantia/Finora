@@ -86,4 +86,5 @@
     <string name="next_month_cd">ماه بعد</string>
     <string name="hero_illustration_cd">تصویر خوش‌آمدگویی فینورا</string>
     <string name="empty_ledger_cd">تصویر دفترچه خالی تراکنش‌ها</string>
+    <string name="widget_finora_description">نمایش سریع موجودی کل، درآمد و هزینه ماهانه با دکمه ثبت سریع هزینه</string>
 </resources>

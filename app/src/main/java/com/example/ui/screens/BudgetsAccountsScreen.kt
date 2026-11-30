@@ -67,10 +67,14 @@ import com.example.model.BudgetAlertSeverity
 import com.example.model.BudgetProgressItem
 import com.example.model.CurrencyUnit
 import com.example.model.FinanceAccount
+import androidx.compose.material.icons.rounded.AutoAwesome
+import com.example.security.AppLockState
 import com.example.sms.BankSmsRule
+import com.example.ui.components.AppLockSettingsCard
 import com.example.ui.components.BankSmsAutoTrackCard
 import com.example.ui.components.BudgetAlertBannerCard
 import com.example.ui.components.DeleteConfirmationDialog
+import com.example.ui.components.DeveloperAboutCreditCard
 import com.example.ui.components.DriveBackupAndUpdatesSection
 import com.example.ui.components.GoogleSignInUpgradeBanner
 import com.example.ui.components.JalaliMonthSelector
@@ -148,6 +152,11 @@ fun BudgetsAccountsScreen(
     onExportCsvClick: () -> Unit,
     onConnectGoogleAccount: () -> Unit,
     onSignOutClick: () -> Unit,
+    lockState: AppLockState = AppLockState(),
+    onToggleAppLock: (Boolean) -> Unit = {},
+    onToggleAppLockBiometric: (Boolean) -> Unit = {},
+    onOpenPinSetup: () -> Unit = {},
+    onOpenFinancialTools: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -743,6 +752,70 @@ fun BudgetsAccountsScreen(
                 }
             }
 
+            // Quick Entry to Smart Financial Tools (Debts, Gold/Assets, Recurring, Split Bill, Custom Categories)
+            item {
+                val isEn = language == AppLanguage.EN
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.large)
+                        .clickable(onClick = onOpenFinancialTools)
+                        .testTag("settings_open_financial_tools_card")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isEn) "Smart Financial Tools" else "ابزارهای پیشرفته مالی فینورا",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (isEn) {
+                                    "Debts & checks, gold/FX portfolio, recurring automation, split bill & custom categories"
+                                } else {
+                                    "مدیریت اقساط و چک، دارایی طلا و ارز، تراکنش تکرارشونده، دُنگ سفر و دسته‌بندی سفارشی"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            // App Security Lock (4-digit PIN + Biometric Unlock)
+            item {
+                AppLockSettingsCard(
+                    lockState = lockState,
+                    onToggleLock = onToggleAppLock,
+                    onToggleBiometric = onToggleAppLockBiometric,
+                    onSetOrChangePin = onOpenPinSetup
+                )
+            }
+
             // Automatic Bank SMS Transaction Tracking
             item {
                 BankSmsAutoTrackCard(
@@ -776,6 +849,11 @@ fun BudgetsAccountsScreen(
                     onOpenUpdateDetails = onOpenUpdateDetails,
                     onViewWhatsNew = onViewWhatsNew
                 )
+            }
+
+            // Developer Credits (ishantia.ir & GitHub @ishantia) & Home Widget Tip
+            item {
+                DeveloperAboutCreditCard()
             }
         }
     }
