@@ -68,6 +68,32 @@ class AppPreferences(context: Context) {
         prefs.edit().putBoolean(KEY_GUEST_SESSION_ACTIVE, active).commit()
     }
 
+    fun isOnboardingCompleted(): Boolean =
+        prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false) || isGuestSessionActive()
+
+    fun setOnboardingCompleted(completed: Boolean) {
+        prefs.edit()
+            .putBoolean(KEY_ONBOARDING_COMPLETED, completed)
+            .apply {
+                if (completed) putBoolean(KEY_GUEST_SESSION_ACTIVE, true)
+            }
+            .commit()
+    }
+
+    fun getUserDisplayName(): String {
+        val direct = prefs.getString(KEY_USER_DISPLAY_NAME, null)?.trim().orEmpty()
+        if (direct.isNotEmpty()) return direct
+        return prefs.getString(KEY_GUEST_FULL_NAME, null)?.trim().orEmpty()
+    }
+
+    fun setUserDisplayName(name: String) {
+        val clean = name.trim().take(80)
+        prefs.edit()
+            .putString(KEY_USER_DISPLAY_NAME, clean)
+            .putString(KEY_GUEST_FULL_NAME, clean)
+            .commit()
+    }
+
     fun loadGuestProfile(): GuestProfile? {
         val fullName = prefs.getString(KEY_GUEST_FULL_NAME, null)?.trim().orEmpty()
         val phone = prefs.getString(KEY_GUEST_PHONE, null)?.trim().orEmpty()
@@ -151,5 +177,7 @@ class AppPreferences(context: Context) {
         private const val KEY_GUEST_CITY = "guest_city"
         private const val KEY_GUEST_GOAL = "guest_goal"
         private const val KEY_GUEST_ANALYTICS_SYNCED = "guest_analytics_synced"
+        private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed_v2"
+        private const val KEY_USER_DISPLAY_NAME = "user_display_name"
     }
 }

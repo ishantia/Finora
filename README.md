@@ -23,7 +23,7 @@
 [![Platform](https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.x-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
-[![Firebase](https://img.shields.io/badge/Firebase-Firestore%20%26%20AI%20Logic-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](https://firebase.google.com)
+[![Offline First](https://img.shields.io/badge/100%25_Offline_First-No_Login_Required-0A8754?style=for-the-badge)](README.md)
 [![Min SDK](https://img.shields.io/badge/Min%20SDK-24%20(Android%207.0)-0A8754?style=for-the-badge)](https://developer.android.com/about/versions/nougat)
 [![Version](https://img.shields.io/badge/Version-1.7.0-FFB82E?style=for-the-badge)](app/src/main/assets/release-notes.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-0EA5E9?style=for-the-badge)](LICENSE)
@@ -64,17 +64,16 @@
 - **Bilingual UI (`فارسی` / `English`) & Multi-Currency**: Switch live between Persian (RTL) and English (LTR) and between **Toman**, **Rial**, **USD ($)**, and **EUR (€)**.
 - **5 Accent Palettes & Dynamic Shapes**: *Finora Emerald*, *Ocean Sapphire*, *Royal Amethyst*, *Sunset Amber*, and *Rose Ruby* across System/Light/Dark modes and Modern/Soft/Crisp corner styles.
 
-### AI Coach, Cloud Sync, Backups & Smart Updates
-- **Daily AI Financial Coach & Q&A**: Powered by Firebase AI Logic (`Firebase.ai`) for signed-in users to deliver personalized spending insights and answer financial questions.
-- **Google Sign-In + Cloud Firestore + Persistent Guest Mode**: Sign in with Google via Jetpack Credential Manager for real-time cloud sync, or use Finora completely offline in Guest Mode with one-tap cloud migration later.
-- **Automatic Midnight Backup (SAF / Google Drive) & CSV Export**: Schedule automatic daily 00:15 JSON backups or export UTF-8 BOM CSV reports for Excel & Google Sheets.
+### Onboarding Tutorial, Backups & Smart Updates
+- **100% Login-Free & Interactive Usage Tutorial**: No Google Sign-In, no account barrier, and no VPN required. First-time users get a clean 4-step interactive walkthrough covering every tool (also replayable anytime from Settings).
+- **Automatic Midnight Backup (SAF / Device & Drive) & CSV Export**: Schedule automatic daily 00:15 JSON backups via Android's native Storage Access Framework (zero OAuth / zero 403 errors) or export UTF-8 BOM CSV reports for Excel & Google Sheets.
 - **Localized Update & Post-Update "What's New" System**: Automatically matches your phone's CPU architecture (`arm64-v8a` / `armeabi-v7a` / `universal`), shows clear Persian/English feature descriptions before downloading, and displays a "What's New" changelog right after updating.
 
 ---
 
 ## Tech Stack & Architecture
 
-Finora follows a modular **MVVM** architecture with unidirectional data flow (`StateFlow` / `SharedFlow` + `collectAsStateWithLifecycle`) and a unified `FinanceDataSource` abstraction supporting both Cloud Firestore (`FinanceRepository`) and offline storage (`LocalGuestFinanceRepository`).
+Finora follows a modular **MVVM** architecture with unidirectional data flow (`StateFlow` / `SharedFlow` + `collectAsStateWithLifecycle`) and fast, private on-device persistence (`LocalGuestFinanceRepository`) paired with Android Storage Access Framework backups.
 
 | Layer | Technologies |
 | :--- | :--- |
@@ -83,7 +82,7 @@ Finora follows a modular **MVVM** architecture with unidirectional data flow (`S
 | **Navigation** | Jetpack Navigation Compose (`NavHost`, adaptive `NavigationBar` / `NavigationRail`) |
 | **Background & Widgets** | WorkManager (`FinoraAutomationWorker`, midnight backups), Android `AppWidgetProvider` |
 | **Security & Media** | Salted SHA-256 PIN, Android `BiometricPrompt`, Zero-Permission `PickVisualMedia` Photo Picker |
-| **Cloud & AI** | Firebase Auth + Credential Manager, Cloud Firestore (zero-trust rules), Firebase AI Logic + App Check |
+| **Storage & Backup** | 100% Offline-First On-Device Storage, Android SAF JSON Midnight Backup & Restore, UTF-8 CSV Export |
 | **Typography** | Bundled static Vazirmatn font family |
 | **CI/CD** | GitHub Actions (ABI-split APK builds, localized GitHub Releases & Telegram delivery) |
 

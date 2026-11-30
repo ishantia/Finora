@@ -838,6 +838,29 @@ class FinanceViewModel(
         }
     }
 
+    fun updateDisplayName(newName: String) {
+        val currentState = uiState.value as? FinanceUiState.Ready ?: return
+        val trimmed = newName.trim()
+        appPreferences.setUserDisplayName(trimmed)
+        viewModelScope.launch {
+            val effectiveName = trimmed.ifBlank {
+                if (appPreferences.load().language == AppLanguage.EN) "Finora User" else "کاربر فینورا"
+            }
+            val result = repository.updateUserSettings(
+                userId = currentUserId,
+                displayName = effectiveName,
+                currency = currentState.currency,
+                monthlySavingsGoal = currentState.userProfile.monthlySavingsGoal
+            )
+            val lang = appPreferences.load().language
+            result.onSuccess {
+                _feedbackMessages.tryEmit(
+                    if (lang == AppLanguage.EN) "Display name updated" else "نام نمایشی ذخیره شد"
+                )
+            }
+        }
+    }
+
     fun showFeedback(message: String) {
         _feedbackMessages.tryEmit(message)
     }

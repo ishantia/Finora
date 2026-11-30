@@ -18,7 +18,6 @@ import com.example.MainActivity
 import com.example.R
 import com.example.data.DebtsAndInstallmentsStore
 import com.example.data.FinanceDataSource
-import com.example.data.FinanceRepository
 import com.example.data.LocalGuestFinanceRepository
 import com.example.data.RecurringSchedulesStore
 import com.example.model.CurrencyUnit
@@ -26,9 +25,6 @@ import com.example.model.TransactionType
 import com.example.util.AppPreferences
 import com.example.util.BudgetAlertNotifier
 import com.example.util.PersianCalendarUtils
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.flow.firstOrNull
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -198,17 +194,8 @@ class FinoraAutomationWorker(
     override suspend fun doWork(): Result {
         return try {
             val prefs = AppPreferences(applicationContext)
-            val firebaseUser = runCatching { Firebase.auth.currentUser }.getOrNull()
-            val (userId, dataSource) = when {
-                firebaseUser != null -> {
-                    val dbId = applicationContext.getString(R.string.firestore_database_id)
-                    firebaseUser.uid to FinanceRepository(FirebaseFirestore.getInstance(dbId))
-                }
-                prefs.isGuestSessionActive() -> {
-                    LocalGuestFinanceRepository.GUEST_UID to LocalGuestFinanceRepository.getInstance(applicationContext)
-                }
-                else -> return Result.success()
-            }
+            val userId = LocalGuestFinanceRepository.GUEST_UID
+            val dataSource = LocalGuestFinanceRepository.getInstance(applicationContext)
             FinoraAutomationEngine.runDueChecksForSession(
                 context = applicationContext,
                 userId = userId,

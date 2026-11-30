@@ -5,10 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
 import android.util.Log
-import com.example.R
-import com.example.auth.isFirebaseConfigured
-import com.example.data.FinanceDataSource
-import com.example.data.FinanceRepository
 import com.example.data.LocalGuestFinanceRepository
 import com.example.model.AccountType
 import com.example.model.CurrencyUnit
@@ -16,9 +12,6 @@ import com.example.model.TransactionType
 import com.example.util.AppPreferences
 import com.example.util.BudgetAlertNotifier
 import com.example.util.PersianCalendarUtils
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -61,23 +54,13 @@ class BankSmsReceiver : BroadcastReceiver() {
                 val appPrefs = AppPreferences(appContext)
                 val customization = appPrefs.load()
 
-                val firebaseUser = if (isFirebaseConfigured(appContext)) {
-                    runCatching { Firebase.auth.currentUser }.getOrNull()
-                } else null
-
-                val targetSession: Pair<String, FinanceDataSource>? = when {
-                    firebaseUser != null -> {
-                        val dbId = appContext.getString(R.string.firestore_database_id)
-                        firebaseUser.uid to FinanceRepository(FirebaseFirestore.getInstance(dbId))
-                    }
-                    appPrefs.isGuestSessionActive() -> {
-                        LocalGuestFinanceRepository.GUEST_UID to LocalGuestFinanceRepository.getInstance(appContext)
-                    }
-                    else -> null
-                }
-
-                if (targetSession == null) return@launch
-                val (userId, dataSource) = targetSession
+                val userId = LocalGuestFinanceRepository.GUEST_UID
+                val dataSource = LocalGuestFinanceRepository.getInstance(appContext)
+                dataSource.ensureInitialUserSetup(
+                    userId = userId,
+                    displayName = appPrefs.getUserDisplayName(),
+                    initialCurrency = customization.preferredCurrency
+                )
 
                 // Ensure active user's profile and starter accounts exist
                 val profileCurrency = runCatching {

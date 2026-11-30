@@ -56,7 +56,7 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
                     val created = UserProfile(
                         id = GUEST_UID,
                         userId = GUEST_UID,
-                        displayName = displayName.ifBlank { "کاربر مهمان" },
+                        displayName = displayName.ifBlank { "کاربر فینورا" },
                         currency = initialCurrency.raw,
                         monthlySavingsGoal = 0L,
                         createdAt = now,
@@ -67,6 +67,7 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
                 } else {
                     val shouldUpdateName = displayName.isNotBlank() &&
                         displayName != "کاربر مهمان" &&
+                        displayName != "کاربر فینورا" &&
                         displayName != "Guest User" &&
                         existingProfile.displayName != displayName
                     val shouldUpdateCurrency = forceUpdateCurrency && existingProfile.currency != initialCurrency.raw

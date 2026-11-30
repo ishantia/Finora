@@ -53,21 +53,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.ai.AiAdviceUiState
 import com.example.data.SavingsGoal
 import com.example.model.AccountWithBalance
 import com.example.model.CurrencyUnit
 import com.example.model.FinanceAccount
 import com.example.model.FinanceTransaction
 import com.example.model.TransactionType
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import com.example.ui.components.AiDailyCoachCard
 import com.example.ui.components.BudgetAlertBannerCard
 import com.example.ui.components.EmptyLedgerCard
-import com.example.ui.components.GoogleSignInUpgradeBanner
 import com.example.ui.components.JalaliMonthSelector
 import com.example.ui.components.OverallBudgetGoalCard
 import com.example.ui.components.RecurringBillsSummaryCard
@@ -88,17 +81,10 @@ import com.example.viewmodel.FinanceUiState
 @Composable
 fun DashboardScreen(
     state: FinanceUiState.Ready,
-    isGuestMode: Boolean,
-    isConnectingGoogle: Boolean,
-    userEmail: String?,
-    aiAdviceState: AiAdviceUiState,
     savingsGoals: List<SavingsGoal>,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onJumpToCurrentMonth: () -> Unit,
-    onRefreshAiAdvice: () -> Unit,
-    onOpenAskAiSheet: () -> Unit,
-    onPromptSignInForAi: () -> Unit,
     onAddSavingsGoal: () -> Unit,
     onContributeSavingsGoal: (SavingsGoal) -> Unit,
     onDeleteSavingsGoal: (SavingsGoal) -> Unit,
@@ -122,7 +108,6 @@ fun DashboardScreen(
     val strings = LocalAppStrings.current
     val language = LocalAppLanguage.current
     val hideBalances = LocalHideBalances.current
-    var showGoogleUpgradeBanner by rememberSaveable(isGuestMode) { mutableStateOf(true) }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -241,17 +226,6 @@ fun DashboardScreen(
                 )
             }
 
-            // Offer Google Sign-In for Guest users (cloud backup, sync, AI Coach)
-            if (isGuestMode && showGoogleUpgradeBanner) {
-                item {
-                    GoogleSignInUpgradeBanner(
-                        isSigningIn = isConnectingGoogle,
-                        onConnectGoogleClick = onPromptSignInForAi,
-                        onDismiss = { showGoogleUpgradeBanner = false }
-                    )
-                }
-            }
-
             // Active Budget Alert Banner (approaching or exceeded cap)
             if (state.activeBudgetAlerts.isNotEmpty()) {
                 item {
@@ -306,18 +280,6 @@ fun DashboardScreen(
                     currency = state.currency,
                     hideBalances = hideBalances,
                     onOpenTool = onOpenFinancialTool
-                )
-            }
-
-            // Daily AI Financial Coach Card
-            item {
-                AiDailyCoachCard(
-                    adviceState = aiAdviceState,
-                    isGuestMode = isGuestMode,
-                    userEmail = userEmail,
-                    onGenerateOrRefresh = onRefreshAiAdvice,
-                    onOpenAskAiSheet = onOpenAskAiSheet,
-                    onPromptSignIn = onPromptSignInForAi
                 )
             }
 

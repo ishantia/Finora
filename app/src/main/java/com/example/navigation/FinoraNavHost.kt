@@ -33,7 +33,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.example.R
-import com.example.ai.AiAdviceUiState
 import com.example.backup.DriveBackupStatus
 import com.example.data.CustomCategorySpec
 import com.example.data.DebtRecord
@@ -61,7 +60,6 @@ import com.example.ui.theme.ThemeMode
 import com.example.update.AppUpdateInfo
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
-import com.example.util.GuestProfile
 import com.example.viewmodel.FilterState
 import com.example.viewmodel.FinanceUiState
 import com.example.viewmodel.TransactionFilterType
@@ -216,17 +214,13 @@ fun FinoraNavHost(
     navController: NavHostController,
     state: FinanceUiState.Ready,
     filterState: FilterState,
-    userEmail: String?,
-    isGuestMode: Boolean,
-    guestProfile: GuestProfile?,
-    isConnectingGoogle: Boolean,
+    displayName: String,
     themeMode: ThemeMode,
     themePalette: AppThemePalette,
     cornerStyle: CornerStyle,
     language: AppLanguage,
     hideBalances: Boolean,
     hasNotificationPermission: Boolean,
-    aiAdviceState: AiAdviceUiState,
     savingsGoals: List<SavingsGoal>,
     driveStatus: DriveBackupStatus,
     isDriveBusy: Boolean,
@@ -247,9 +241,6 @@ fun FinoraNavHost(
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onJumpToCurrentMonth: () -> Unit,
-    onRefreshAiAdvice: () -> Unit,
-    onOpenAskAiSheet: () -> Unit,
-    onPromptSignInForAi: () -> Unit,
     onAddSavingsGoal: () -> Unit,
     onContributeSavingsGoal: (SavingsGoal) -> Unit,
     onDeleteSavingsGoal: (SavingsGoal) -> Unit,
@@ -281,8 +272,8 @@ fun FinoraNavHost(
     onThemePaletteSelected: (AppThemePalette) -> Unit,
     onCornerStyleSelected: (CornerStyle) -> Unit,
     onHideBalancesChanged: (Boolean) -> Unit,
-    onConnectGoogleAccount: () -> Unit,
-    onSignOutClick: () -> Unit,
+    onUpdateDisplayName: (String) -> Unit,
+    onOpenTutorial: () -> Unit,
     lockState: AppLockState = AppLockState(),
     onToggleAppLock: (Boolean) -> Unit = {},
     onToggleAppLockBiometric: (Boolean) -> Unit = {},
@@ -321,17 +312,10 @@ fun FinoraNavHost(
         composable(route = FinoraRoutes.ROUTE_DASHBOARD) {
             DashboardScreen(
                 state = state,
-                isGuestMode = isGuestMode,
-                isConnectingGoogle = isConnectingGoogle,
-                userEmail = userEmail,
-                aiAdviceState = aiAdviceState,
                 savingsGoals = savingsGoals,
                 onPreviousMonth = onPreviousMonth,
                 onNextMonth = onNextMonth,
                 onJumpToCurrentMonth = onJumpToCurrentMonth,
-                onRefreshAiAdvice = onRefreshAiAdvice,
-                onOpenAskAiSheet = onOpenAskAiSheet,
-                onPromptSignInForAi = onPromptSignInForAi,
                 onAddSavingsGoal = onAddSavingsGoal,
                 onContributeSavingsGoal = onContributeSavingsGoal,
                 onDeleteSavingsGoal = onDeleteSavingsGoal,
@@ -395,10 +379,7 @@ fun FinoraNavHost(
         composable(route = FinoraRoutes.ROUTE_BUDGETS) {
             BudgetsAccountsScreen(
                 state = state,
-                userEmail = userEmail,
-                isGuestMode = isGuestMode,
-                guestProfile = guestProfile,
-                isConnectingGoogle = isConnectingGoogle,
+                displayName = displayName,
                 themeMode = themeMode,
                 themePalette = themePalette,
                 cornerStyle = cornerStyle,
@@ -444,8 +425,8 @@ fun FinoraNavHost(
                 onOpenUpdateDetails = onOpenUpdateDetails,
                 onViewWhatsNew = onViewWhatsNew,
                 onExportCsvClick = onExportCsvClick,
-                onConnectGoogleAccount = onConnectGoogleAccount,
-                onSignOutClick = onSignOutClick,
+                onUpdateDisplayName = onUpdateDisplayName,
+                onOpenTutorial = onOpenTutorial,
                 lockState = lockState,
                 onToggleAppLock = onToggleAppLock,
                 onToggleAppLockBiometric = onToggleAppLockBiometric,

@@ -5,9 +5,16 @@
       "versionCode": 10,
       "dateFa": "آذر ۱۴۰۵",
       "dateEn": "Nov 2026",
-      "summaryFa": "به‌روزرسانی بزرگ فینورا با ۷ قابلیت کاربردی جدید: مدیریت اقساط و چک با یادآور، قفل امنیتی با رمز و اثر انگشت، ویجت صفحه اصلی، پورتفوی طلا و ارز، تراکنش‌های تکرارشونده خودکار، دسته‌بندی سفارشی + پیوست عکس رسید و ماشین‌حساب دُنگ سفر.",
-      "summaryEn": "Major Finora update introducing 7 powerful tools: Debts/Installments/Checks with reminders, 4-digit PIN & Biometric App Lock, Home Screen Widget, Gold/FX Asset Portfolio, Automated Recurring Transactions, Custom Categories + Receipt Photos, and Split Bill Calculator.",
+      "summaryFa": "به‌روزرسانی بزرگ فینورا: حذف کامل ورود با گوگل و جایگزینی با راهنمای تعاملی کار با برنامه (بدون نیاز به فیلترشکن)، به‌همراه ۷ ابزار کاربردی جدید شامل اقساط و چک، قفل امنیتی، ویجت، پورتفوی طلا و ارز، تراکنش تکرارشونده، دسته‌بندی سفارشی + عکس رسید و دُنگ سفر.",
+      "summaryEn": "Major Finora update: completely login-free offline experience with an interactive usage tutorial (no VPN or Google Sign-In required), plus 7 powerful tools: Debts/Installments/Checks, PIN & Biometric App Lock, Home Screen Widget, Gold/FX Portfolio, Recurring Automation, Custom Categories + Receipt Photos, and Split Bill Calculator.",
       "changes": [
+        {
+          "type": "improvement",
+          "titleFa": "شروع مستقیم بدون نیاز به ورود با گوگل + راهنمای تصویری کار با برنامه",
+          "descriptionFa": "ورود اجباری با حساب گوگل و بخش‌های نیازمند فیلترشکن به‌طور کامل حذف شدند و یک آموزش گام‌به‌گام و تعاملی جایگزین آن شد تا از لحظه اول بدون خطا و کاملاً آفلاین از فینورا و بکاپ خودکار آن استفاده کنید.",
+          "titleEn": "Login-Free Start & Interactive App Tutorial",
+          "descriptionEn": "Removed Google Sign-In and VPN-dependent screens, replacing them with an interactive 4-step usage tutorial (also accessible anytime from Settings) while keeping automatic backup and restore fully intact."
+        },
         {
           "type": "feature",
           "titleFa": "مدیریت بدهی، طلب، اقساط وام و چک با یادآور سررسید",

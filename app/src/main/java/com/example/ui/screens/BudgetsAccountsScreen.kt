@@ -23,19 +23,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.RoundedCorner
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -44,9 +45,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,7 +79,6 @@ import com.example.ui.components.BudgetAlertBannerCard
 import com.example.ui.components.DeleteConfirmationDialog
 import com.example.ui.components.DeveloperAboutCreditCard
 import com.example.ui.components.DriveBackupAndUpdatesSection
-import com.example.ui.components.GoogleSignInUpgradeBanner
 import com.example.ui.components.JalaliMonthSelector
 import com.example.ui.components.OverallBudgetGoalCard
 import com.example.ui.components.parseHexColor
@@ -86,7 +88,6 @@ import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.ThemeMode
 import com.example.update.AppUpdateInfo
 import com.example.util.AppLanguage
-import com.example.util.GuestProfile
 import com.example.util.LocalAppLanguage
 import com.example.util.LocalAppStrings
 import com.example.util.LocalHideBalances
@@ -101,10 +102,7 @@ import kotlin.math.roundToInt
 @Composable
 fun BudgetsAccountsScreen(
     state: FinanceUiState.Ready,
-    userEmail: String?,
-    isGuestMode: Boolean,
-    guestProfile: GuestProfile?,
-    isConnectingGoogle: Boolean,
+    displayName: String,
     themeMode: ThemeMode,
     themePalette: AppThemePalette,
     cornerStyle: CornerStyle,
@@ -150,8 +148,8 @@ fun BudgetsAccountsScreen(
     onOpenUpdateDetails: (AppUpdateInfo) -> Unit = onDownloadUpdateInBrowser,
     onViewWhatsNew: () -> Unit = {},
     onExportCsvClick: () -> Unit,
-    onConnectGoogleAccount: () -> Unit,
-    onSignOutClick: () -> Unit,
+    onUpdateDisplayName: (String) -> Unit,
+    onOpenTutorial: () -> Unit,
     lockState: AppLockState = AppLockState(),
     onToggleAppLock: (Boolean) -> Unit = {},
     onToggleAppLockBiometric: (Boolean) -> Unit = {},
@@ -160,7 +158,9 @@ fun BudgetsAccountsScreen(
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
+    val isEn = language == AppLanguage.EN
     var pendingDeleteBudget by remember { mutableStateOf<BudgetProgressItem?>(null) }
+    var showEditNameDialog by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -403,7 +403,7 @@ fun BudgetsAccountsScreen(
                         modifier = Modifier.padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        // Account identity row
+                        // Profile identity row (offline on-device, optional display name)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
@@ -420,44 +420,36 @@ fun BudgetsAccountsScreen(
                             }
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
+                                val resolvedName = displayName.ifBlank {
+                                    state.userProfile.displayName.ifBlank { strings.defaultUserName }
+                                }
                                 Text(
-                                    text = if (isGuestMode) {
-                                        guestProfile?.fullName?.takeIf { it.isNotBlank() }
-                                            ?: state.userProfile.displayName.ifBlank { strings.guestUserName }
-                                    } else {
-                                        state.userProfile.displayName.ifBlank { strings.defaultUserName }
-                                    },
+                                    text = resolvedName,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                if (isGuestMode) {
-                                    val phoneSub = guestProfile?.phoneNumber?.takeIf { it.isNotBlank() }
-                                    Text(
-                                        text = if (phoneSub != null) {
-                                            "$phoneSub • ${strings.guestModeBadge}"
-                                        } else {
-                                            strings.guestModeBadge
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.tertiary
-                                    )
-                                } else if (!userEmail.isNullOrBlank()) {
-                                    Text(
-                                        text = userEmail,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                                Text(
+                                    text = if (isEn) {
+                                        "Secure offline on-device storage"
+                                    } else {
+                                        "ذخیره‌سازی امن و آفلاین روی گوشی"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
-                        }
-
-                        if (isGuestMode) {
-                            GoogleSignInUpgradeBanner(
-                                isSigningIn = isConnectingGoogle,
-                                onConnectGoogleClick = onConnectGoogleAccount
-                            )
+                            IconButton(
+                                onClick = { showEditNameDialog = true },
+                                modifier = Modifier.testTag("settings_edit_display_name_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Edit,
+                                    contentDescription = if (isEn) "Edit display name" else "ویرایش نام نمایشی",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
@@ -722,26 +714,22 @@ fun BudgetsAccountsScreen(
                         }
 
                         OutlinedButton(
-                            onClick = onSignOutClick,
+                            onClick = onOpenTutorial,
                             shape = MaterialTheme.shapes.small,
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = MaterialTheme.colorScheme.error
-                            ),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
-                                .testTag("sign_out_button")
+                                .testTag("settings_open_tutorial_button")
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                imageVector = Icons.Rounded.MenuBook,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (isGuestMode) strings.exitGuestMode else strings.signOut,
+                                text = if (isEn) "App Usage Tutorial" else "راهنمای کار با برنامه (آموزش)",
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 softWrap = false,
@@ -859,7 +847,6 @@ fun BudgetsAccountsScreen(
     }
 
     pendingDeleteBudget?.let { target ->
-        val isEn = language == AppLanguage.EN
         DeleteConfirmationDialog(
             title = if (isEn) "Delete Category Budget" else "حذف بودجه دسته‌بندی",
             message = if (isEn) {
@@ -872,6 +859,48 @@ fun BudgetsAccountsScreen(
                 onDeleteBudget(target.budget.id)
             },
             onDismiss = { pendingDeleteBudget = null }
+        )
+    }
+
+    if (showEditNameDialog) {
+        var nameInput by remember(displayName, state.userProfile.displayName) {
+            mutableStateOf(displayName.ifBlank { state.userProfile.displayName })
+        }
+        AlertDialog(
+            onDismissRequest = { showEditNameDialog = false },
+            title = {
+                Text(
+                    text = if (isEn) "Display Name (Optional)" else "نام نمایشی شما (اختیاری)",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                OutlinedTextField(
+                    value = nameInput,
+                    onValueChange = { nameInput = it },
+                    singleLine = true,
+                    label = { Text(if (isEn) "Your name" else "نام شما") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("edit_display_name_input")
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onUpdateDisplayName(nameInput.trim())
+                        showEditNameDialog = false
+                    },
+                    modifier = Modifier.testTag("confirm_display_name_button")
+                ) {
+                    Text(if (isEn) "Save" else "ذخیره")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditNameDialog = false }) {
+                    Text(if (isEn) "Cancel" else "انصراف")
+                }
+            }
         )
     }
 }
