@@ -1,6 +1,30 @@
 {
   "releases": [
     {
+      "version": "1.7.1",
+      "versionCode": 11,
+      "dateFa": "آذر ۱۴۰۵",
+      "dateEn": "Dec 2026",
+      "summaryFa": "به‌روزرسانی پایداری و پکیجینگ برای اندروید ۱۶: بررسی و تضمین هم‌ترازی صفحات حافظه ۱۶ کیلوبایتی (16 KB Page Size)، پوشش کامل معماری‌های پردازنده در نسخه Universal و کنترل خودکار امضا در انتشار.",
+      "summaryEn": "Android 16 compatibility & release packaging update: enforced 16 KB memory page-size ELF/ZIP alignment, Universal APK multi-ABI verification, and release signature checks in CI.",
+      "changes": [
+        {
+          "type": "improvement",
+          "titleFa": "تضمین کیفیت فایل نصب، امضا و هم‌ترازی ۱۶ کیلوبایتی برای اندروید ۱۶",
+          "descriptionFa": "اضافه شدن بررسی خودکار امضای نسخه انتشار، هم‌ترازی ۱۶ کیلوبایتی صفحات حافظه و وجود تمام کتابخانه‌های بومی در نسخه Universal جهت نصب مطمئن در مایکت و اندروید ۱۶.",
+          "titleEn": "Automated Android 16 Packaging & Signature Verification",
+          "descriptionEn": "Added automated CI verification for APK v2 signing, 16 KB ELF/ZIP alignment, and complete multi-ABI native libraries in the Universal release APK."
+        },
+        {
+          "type": "improvement",
+          "titleFa": "جداسازی خروجی پیشنهادی مایکت (Universal APK)",
+          "descriptionFa": "تفکیک فایل پیشنهادی مایکت (نسخه جامع Universal) در فرآیند انتشار خودکار برای جلوگیری از انتخاب اشتباه فایل‌های تک‌معماری.",
+          "titleEn": "Dedicated Myket Universal APK Artifact",
+          "descriptionEn": "Published a dedicated Universal APK artifact and release guidance so store uploads never accidentally select an ABI-split build."
+        }
+      ]
+    },
+    {
       "version": "1.7.0",
       "versionCode": 10,
       "dateFa": "آذر ۱۴۰۵",

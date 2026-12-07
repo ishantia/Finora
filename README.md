@@ -25,7 +25,7 @@
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
 [![Offline First](https://img.shields.io/badge/100%25_Offline_First-No_Login_Required-0A8754?style=for-the-badge)](README.md)
 [![Min SDK](https://img.shields.io/badge/Min%20SDK-24%20(Android%207.0)-0A8754?style=for-the-badge)](https://developer.android.com/about/versions/nougat)
-[![Version](https://img.shields.io/badge/Version-1.7.0-FFB82E?style=for-the-badge)](app/src/main/assets/release-notes.json)
+[![Version](https://img.shields.io/badge/Version-1.7.1-FFB82E?style=for-the-badge)](app/src/main/assets/release-notes.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-0EA5E9?style=for-the-badge)](LICENSE)
 
 </div>
@@ -160,7 +160,7 @@ Every push to `main` (or manual `workflow_dispatch`) triggers `.github/workflows
 | Secret Name | Required | Description |
 | :--- | :---: | :--- |
 | `GOOGLE_SERVICES_JSON` | For Cloud/Auth | Raw JSON (or base64) content of `app/google-services.json` |
-| `DEBUG_KEYSTORE_BASE64` | For Signing | Base64-encoded keystore whose SHA-1 matches Firebase |
+| `RELEASE_KEYSTORE_BASE64` | For Signing | Base64-encoded release keystore (`my-upload-key.jks`, alias `upload`) |
 | `TELEGRAM_BOT_TOKEN` | Optional | Bot token from [@BotFather](https://t.me/BotFather) |
 | `TELEGRAM_CHAT_ID` | Optional | Target Telegram chat/channel ID |
 

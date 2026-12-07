@@ -115,10 +115,81 @@ jobs:
             cp "$APK_DIR/app-release.apk" "release-apks/Finora-v${VERSION_NAME}-universal.apk"
           fi
 
+          if [ ! -f "release-apks/Finora-v${VERSION_NAME}-universal.apk" ]; then
+            echo "::error::Missing Universal APK release-apks/Finora-v${VERSION_NAME}-universal.apk"
+            exit 1
+          fi
+
           ls -lh release-apks/
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
           echo "tag_name=v${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify Release APKs (Signature, 16KB Alignment, ABI Coverage, Manifest)
+        env:
+          EXPECTED_VERSION_NAME: ${{ steps.pkg.outputs.version_name }}
+          EXPECTED_VERSION_CODE: ${{ steps.pkg.outputs.version_code }}
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BUILD_TOOLS_DIR=$(ls -1d "$SDK_ROOT"/build-tools/* | sort -V | tail -n 1)
+          echo "Using build-tools: $BUILD_TOOLS_DIR"
+
+          for apk in release-apks/*.apk; do
+            echo "=== Verifying $apk ==="
+            "$BUILD_TOOLS_DIR/apksigner" verify -v --min-sdk-version 24 --max-sdk-version 37 "$apk"
+            "$BUILD_TOOLS_DIR/zipalign" -c -P 16 -v 4 "$apk" > /dev/null
+            echo "zipalign 16KB check: OK"
+            BADGING=$("$BUILD_TOOLS_DIR/aapt2" dump badging "$apk")
+            echo "$BADGING" | head -n 6
+            echo "$BADGING" | grep -q "name='ir.ishantia.finora'" || { echo "::error::Unexpected package name in $apk"; exit 1; }
+            echo "$BADGING" | grep -q "versionCode='${EXPECTED_VERSION_CODE}'" || { echo "::error::Unexpected versionCode in $apk (expected ${EXPECTED_VERSION_CODE})"; exit 1; }
+            echo "$BADGING" | grep -q "versionName='${EXPECTED_VERSION_NAME}'" || { echo "::error::Unexpected versionName in $apk (expected ${EXPECTED_VERSION_NAME})"; exit 1; }
+          done
+
+          python3 - <<'PY'
+          import glob, struct, sys, zipfile
+
+          expected_abis = {
+              "-universal.apk": {"arm64-v8a", "armeabi-v7a", "x86", "x86_64"},
+              "-arm64-v8a.apk": {"arm64-v8a"},
+              "-armeabi-v7a.apk": {"armeabi-v7a"},
+          }
+
+          apks = sorted(glob.glob("release-apks/*.apk"))
+          if not apks:
+              sys.exit("No release APKs found")
+
+          for apk in apks:
+              with zipfile.ZipFile(apk) as z:
+                  if z.testzip() is not None:
+                      sys.exit(f"Corrupt ZIP entry in {apk}")
+                  sos = [n for n in sorted(z.namelist()) if n.endswith(".so")]
+                  abis = {s.split("/")[1] for s in sos if s.startswith("lib/")}
+                  for suffix, req in expected_abis.items():
+                      if apk.endswith(suffix) and not req.issubset(abis):
+                          sys.exit(f"{apk} missing ABIs: expected {req}, found {abis}")
+
+                  for s in sos:
+                      info = z.getinfo(s)
+                      if info.compress_type != 0:
+                          sys.exit(f"{apk}: {s} must be stored uncompressed for 16KB page alignment")
+                      elf = z.read(s)
+                      if elf[:4] != b"\x7fELF":
+                          sys.exit(f"{apk}: {s} is not a valid ELF binary")
+                      is_64 = elf[4] == 2
+                      e_phoff = struct.unpack("<Q" if is_64 else "<I", elf[32:40] if is_64 else elf[28:32])[0]
+                      e_phentsize, e_phnum = struct.unpack("<HH", elf[54:58] if is_64 else elf[42:46])
+                      for i in range(e_phnum):
+                          off = e_phoff + i * e_phentsize
+                          if is_64:
+                              p_type, _, p_offset, p_vaddr, _, _, _, p_align = struct.unpack("<IIQQQQQQ", elf[off:off+56])
+                          else:
+                              p_type, p_offset, p_vaddr, _, _, _, _, p_align = struct.unpack("<IIIIIIII", elf[off:off+32])
+                          if p_type == 1:
+                              if p_align < 0x4000 or (p_offset % 0x4000) != (p_vaddr % 0x4000):
+                                  sys.exit(f"{apk}: {s} fails 16KB ELF PT_LOAD alignment (align={hex(p_align)})")
+                  print(f"Verified ELF 16KB & ABIs for {apk}: {sorted(abis)} ({len(sos)} .so files)")
+          PY
 
       - name: Upload Release APKs to GitHub Release
         env:
@@ -175,11 +246,11 @@ jobs:
 
           lines.extend([
               "### 📦 فایل‌های نصب بر اساس معماری پردازنده (Signed Release APKs)",
-              "- **arm64-v8a** — پیشنهادی برای گوشی‌های جدید ۶۴ بیتی (کمترین حجم)",
-              "- **armeabi-v7a** — مناسب برای گوشی‌های قدیمی‌تر ۳۲ بیتی",
-              "- **universal** — قابل نصب روی تمام دستگاه‌های اندرویدی",
+              f"- **`Finora-v{version}-universal.apk`** — **پیشنهادی و فایل رسمی برای آپلود در مایکت (Myket)**؛ شامل تمام معماری‌ها (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) با پشتیبانی صفحات حافظه ۱۶ کیلوبایتی",
+              f"- **`Finora-v{version}-arm64-v8a.apk`** — صرفاً برای نصب مستقیم روی گوشی‌های ۶۴ بیتی (برای مایکت استفاده نشود)",
+              f"- **`Finora-v{version}-armeabi-v7a.apk`** — صرفاً برای گوشی‌های قدیمی ۳۲ بیتی (برای مایکت استفاده نشود)",
               "",
-              "> سیستم بروزرسانی داخلی فینورا به‌صورت خودکار نوع پردازنده گوشی شما را تشخیص داده و فایل مناسب را پیشنهاد می‌دهد."
+              "> ⚠️ **تذکر مهم مایکت:** برای جلوگیری از خطای نصب روی دستگاه‌های مختلف، فقط فایل **`universal`** را در پنل مایکت آپلود کنید. سیستم بروزرسانی داخلی فینورا برای دریافت مستقیم از گیت‌هاب، نسخه مناسب پردازنده شما را انتخاب می‌کند."
           ])
           sys.stdout.write("\n".join(lines) + "\n")
           PY
@@ -196,7 +267,15 @@ jobs:
               --target "$GITHUB_SHA"
           fi
 
-      - name: Upload Release APK artifacts
+      - name: Upload Myket Recommended Universal APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Finora-v${{ steps.pkg.outputs.version_name }}-myket-universal-apk
+          path: release-apks/Finora-v${{ steps.pkg.outputs.version_name }}-universal.apk
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload All Release APK artifacts
         uses: actions/upload-artifact@v4
         with:
           name: Finora-v${{ steps.pkg.outputs.version_name }}-release-apks
