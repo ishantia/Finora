@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -48,8 +49,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -106,6 +105,7 @@ import com.example.model.TransactionType
 import com.example.navigation.FinoraBottomNavBar
 import com.example.navigation.FinoraNavHost
 import com.example.navigation.FinoraRoutes
+import com.example.navigation.FinoraWideNavigation
 import com.example.navigation.MainTab
 import com.example.navigation.navigateToFinoraTab
 import com.example.security.AppLockManager
@@ -803,6 +803,7 @@ private fun FinoraMainApp(
             .background(shellSurfaces.page)
     ) {
         val useNavigationRail = maxWidth >= 600.dp
+        val useNavigationSidebar = maxWidth >= 840.dp
 
         Scaffold(
             containerColor = shellSurfaces.page,
@@ -852,32 +853,12 @@ private fun FinoraMainApp(
                     enter = fadeIn(tween(220)) + expandHorizontally(tween(240, easing = FastOutSlowInEasing)),
                     exit = fadeOut(tween(180)) + shrinkHorizontally(tween(200, easing = FastOutSlowInEasing))
                 ) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
-                    ) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        MainTab.entries.forEach { tab ->
-                            val selected = currentRoute == tab.route
-                            val tabLabel = tab.localizedLabel(strings)
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { navController.navigateToFinoraTab(tab.route) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tabLabel
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = tabLabel,
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                },
-                                modifier = Modifier.testTag(tab.testTag)
-                            )
-                        }
-                    }
+                    FinoraWideNavigation(
+                        expanded = useNavigationSidebar,
+                        selectedRoute = currentRoute,
+                        onTabSelected = { tab -> navController.navigateToFinoraTab(tab.route) },
+                        modifier = Modifier.fillMaxHeight()
+                    )
                 }
 
                 Box(modifier = Modifier.weight(1f)) {

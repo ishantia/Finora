@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -29,10 +31,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.FinoraMotion
@@ -42,8 +46,10 @@ import com.example.ui.theme.rememberFinoraMotionEnabled
 import com.example.util.LocalAppStrings
 
 private val NavBarContentHeight = 56.dp
+private val RailWidth = 88.dp
+private val SidebarWidth = 252.dp
 
-private fun bottomNavColorSpec(motionEnabled: Boolean): AnimationSpec<Color> =
+private fun navigationColorSpec(motionEnabled: Boolean): AnimationSpec<Color> =
     if (motionEnabled) {
         tween(durationMillis = FinoraMotion.QuickMillis, easing = FinoraMotion.easing)
     } else {
@@ -110,7 +116,7 @@ private fun FinoraBottomNavItem(
     val styles = FinoraTheme.textStyles
     val scheme = MaterialTheme.colorScheme
     val motionEnabled = rememberFinoraMotionEnabled()
-    val colorSpec = bottomNavColorSpec(motionEnabled)
+    val colorSpec = navigationColorSpec(motionEnabled)
     val contentColor by animateColorAsState(
         targetValue = if (selected) scheme.primary else surfaces.chromeMuted,
         animationSpec = colorSpec,
@@ -141,6 +147,178 @@ private fun FinoraBottomNavItem(
             text = label,
             style = styles.caption.copy(
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+            ),
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * Wide-screen navigation for tablets and foldables: a compact icon rail at
+ * medium widths and an expanded Settings-style sidebar at expanded widths.
+ * It sits at the layout start (right in RTL) with a hairline on its inner edge.
+ */
+@Composable
+fun FinoraWideNavigation(
+    expanded: Boolean,
+    selectedRoute: String?,
+    onTabSelected: (MainTab) -> Unit,
+    modifier: Modifier = Modifier,
+    tabs: List<MainTab> = MainTab.entries
+) {
+    val surfaces = FinoraTheme.surfaces
+    val width = if (expanded) SidebarWidth else RailWidth
+    Row(
+        modifier = modifier
+            .fillMaxHeight()
+            .background(surfaces.chrome)
+    ) {
+        Column(
+            modifier = Modifier
+                .width(width)
+                .fillMaxHeight()
+                .selectableGroup()
+                .padding(
+                    horizontal = if (expanded) FinoraSpacing.x3 else FinoraSpacing.x2,
+                    vertical = FinoraSpacing.x4
+                ),
+            verticalArrangement = Arrangement.spacedBy(FinoraSpacing.x1)
+        ) {
+            tabs.forEach { tab ->
+                if (expanded) {
+                    FinoraSidebarItem(
+                        tab = tab,
+                        selected = selectedRoute == tab.route,
+                        onClick = { onTabSelected(tab) }
+                    )
+                } else {
+                    FinoraRailItem(
+                        tab = tab,
+                        selected = selectedRoute == tab.route,
+                        onClick = { onTabSelected(tab) }
+                    )
+                }
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(FinoraSpacing.hairline)
+                .background(surfaces.hairline)
+        )
+    }
+}
+
+@Composable
+private fun FinoraRailItem(
+    tab: MainTab,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val strings = LocalAppStrings.current
+    val surfaces = FinoraTheme.surfaces
+    val shapes = FinoraTheme.shapes
+    val styles = FinoraTheme.textStyles
+    val motionEnabled = rememberFinoraMotionEnabled()
+    val colorSpec = navigationColorSpec(motionEnabled)
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) surfaces.selected else Color.Transparent,
+        animationSpec = colorSpec,
+        label = "finora-rail-container"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) surfaces.onSelected else surfaces.chromeMuted,
+        animationSpec = colorSpec,
+        label = "finora-rail-content"
+    )
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clip(shapes.control)
+            .background(containerColor)
+            .selectable(
+                selected = selected,
+                onClick = onClick,
+                role = Role.Tab
+            )
+            .testTag(tab.testTag)
+            .padding(horizontal = FinoraSpacing.x1, vertical = FinoraSpacing.x2),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(FinoraSpacing.x6)
+        )
+        Spacer(modifier = Modifier.height(FinoraSpacing.x1))
+        Text(
+            text = tab.localizedLabel(strings),
+            style = styles.caption.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+            ),
+            color = contentColor,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun FinoraSidebarItem(
+    tab: MainTab,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val strings = LocalAppStrings.current
+    val surfaces = FinoraTheme.surfaces
+    val shapes = FinoraTheme.shapes
+    val styles = FinoraTheme.textStyles
+    val motionEnabled = rememberFinoraMotionEnabled()
+    val colorSpec = navigationColorSpec(motionEnabled)
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) surfaces.selected else Color.Transparent,
+        animationSpec = colorSpec,
+        label = "finora-sidebar-container"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) surfaces.onSelected else surfaces.chromeContent,
+        animationSpec = colorSpec,
+        label = "finora-sidebar-content"
+    )
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = FinoraSpacing.touchTarget)
+            .clip(shapes.control)
+            .background(containerColor)
+            .selectable(
+                selected = selected,
+                onClick = onClick,
+                role = Role.Tab
+            )
+            .testTag(tab.testTag)
+            .padding(horizontal = FinoraSpacing.x3, vertical = FinoraSpacing.x2),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+            contentDescription = null,
+            tint = if (selected) contentColor else surfaces.chromeMuted,
+            modifier = Modifier.size(FinoraSpacing.x5)
+        )
+        Spacer(modifier = Modifier.width(FinoraSpacing.x3))
+        Text(
+            text = tab.localizedLabel(strings),
+            style = styles.rowTitle.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
             ),
             color = contentColor,
             maxLines = 1,
