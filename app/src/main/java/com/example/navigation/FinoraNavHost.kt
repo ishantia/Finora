@@ -1,18 +1,14 @@
 package com.example.navigation
 
-import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Dashboard
@@ -25,6 +21,7 @@ import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.IntOffset
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -56,7 +53,9 @@ import com.example.ui.screens.TransactionsScreen
 import com.example.ui.screens.VisualPieReportScreen
 import com.example.ui.theme.AppThemePalette
 import com.example.ui.theme.CornerStyle
+import com.example.ui.theme.FinoraMotion
 import com.example.ui.theme.ThemeMode
+import com.example.ui.theme.rememberFinoraMotionEnabled
 import com.example.update.AppUpdateInfo
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
@@ -151,63 +150,44 @@ fun NavHostController.openFinancialTools(tab: FinancialToolTab = FinancialToolTa
     }
 }
 
-private const val TAB_SLIDE_DURATION_MS = 300
-private const val TAB_FADE_IN_DURATION_MS = 260
-private const val TAB_FADE_OUT_DURATION_MS = 200
-private const val DETAIL_ENTER_DURATION_MS = 320
-private const val DETAIL_EXIT_DURATION_MS = 240
+private fun isDetailRoute(route: String?): Boolean =
+    route == FinoraRoutes.ROUTE_VISUAL_PIE_REPORT || route?.startsWith("tools") == true
 
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabEnterTransition(isRtl: Boolean): EnterTransition {
-    val fromIdx = FinoraRoutes.tabIndexFor(initialState.destination.route)
-    val toIdx = FinoraRoutes.tabIndexFor(targetState.destination.route)
-    if (fromIdx == -1 || toIdx == -1) {
-        return fadeIn(animationSpec = tween(TAB_FADE_IN_DURATION_MS, easing = FastOutSlowInEasing)) +
-            scaleIn(initialScale = 0.98f, animationSpec = tween(TAB_FADE_IN_DURATION_MS, easing = FastOutSlowInEasing))
-    }
+private fun tabEnterTransition(motionEnabled: Boolean): EnterTransition {
+    if (!motionEnabled) return EnterTransition.None
+    val spec = tween<Float>(FinoraMotion.QuickMillis, easing = FinoraMotion.easing)
+    return fadeIn(animationSpec = spec) +
+        scaleIn(initialScale = 0.985f, animationSpec = spec)
+}
+
+private fun tabExitTransition(motionEnabled: Boolean): ExitTransition {
+    if (!motionEnabled) return ExitTransition.None
+    val spec = tween<Float>(FinoraMotion.QuickMillis, easing = FinoraMotion.easing)
+    return fadeOut(animationSpec = spec) +
+        scaleOut(targetScale = 0.985f, animationSpec = spec)
+}
+
+private fun detailEnterTransition(isRtl: Boolean, motionEnabled: Boolean): EnterTransition {
+    if (!motionEnabled) return EnterTransition.None
     val forwardDir = if (isRtl) -1 else 1
-    val enterDir = if (toIdx >= fromIdx) forwardDir else -forwardDir
+    val slideSpec = tween<IntOffset>(FinoraMotion.DeliberateMillis, easing = FinoraMotion.easing)
+    val fadeSpec = tween<Float>(FinoraMotion.StandardMillis, easing = FinoraMotion.easing)
     return slideInHorizontally(
-        animationSpec = tween(TAB_SLIDE_DURATION_MS, easing = FastOutSlowInEasing),
-        initialOffsetX = { fullWidth -> (fullWidth / 5) * enterDir }
-    ) + fadeIn(animationSpec = tween(TAB_FADE_IN_DURATION_MS, easing = FastOutSlowInEasing))
+        animationSpec = slideSpec,
+        initialOffsetX = { fullWidth -> fullWidth * forwardDir }
+    ) + fadeIn(animationSpec = fadeSpec, initialAlpha = 0.9f)
 }
 
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabExitTransition(isRtl: Boolean): ExitTransition {
-    val fromIdx = FinoraRoutes.tabIndexFor(initialState.destination.route)
-    val toIdx = FinoraRoutes.tabIndexFor(targetState.destination.route)
-    if (fromIdx == -1 || toIdx == -1) {
-        return fadeOut(animationSpec = tween(TAB_FADE_OUT_DURATION_MS, easing = FastOutSlowInEasing)) +
-            scaleOut(targetScale = 0.98f, animationSpec = tween(TAB_FADE_OUT_DURATION_MS, easing = FastOutSlowInEasing))
-    }
-    val forwardExitDir = if (isRtl) 1 else -1
-    val exitDir = if (toIdx >= fromIdx) forwardExitDir else -forwardExitDir
+private fun detailPopExitTransition(isRtl: Boolean, motionEnabled: Boolean): ExitTransition {
+    if (!motionEnabled) return ExitTransition.None
+    val forwardDir = if (isRtl) -1 else 1
+    val slideSpec = tween<IntOffset>(FinoraMotion.DeliberateMillis, easing = FinoraMotion.easing)
+    val fadeSpec = tween<Float>(FinoraMotion.StandardMillis, easing = FinoraMotion.easing)
     return slideOutHorizontally(
-        animationSpec = tween(TAB_SLIDE_DURATION_MS - 40, easing = FastOutSlowInEasing),
-        targetOffsetX = { fullWidth -> (fullWidth / 7) * exitDir }
-    ) + fadeOut(animationSpec = tween(TAB_FADE_OUT_DURATION_MS, easing = FastOutSlowInEasing))
+        animationSpec = slideSpec,
+        targetOffsetX = { fullWidth -> fullWidth * forwardDir }
+    ) + fadeOut(animationSpec = fadeSpec)
 }
-
-private fun detailEnterTransition(): EnterTransition =
-    slideInVertically(
-        animationSpec = tween(DETAIL_ENTER_DURATION_MS, easing = FastOutSlowInEasing),
-        initialOffsetY = { fullHeight -> fullHeight / 8 }
-    ) + fadeIn(
-        animationSpec = tween(DETAIL_ENTER_DURATION_MS - 40, easing = FastOutSlowInEasing)
-    ) + scaleIn(
-        initialScale = 0.96f,
-        animationSpec = tween(DETAIL_ENTER_DURATION_MS, easing = FastOutSlowInEasing)
-    )
-
-private fun detailPopExitTransition(): ExitTransition =
-    slideOutVertically(
-        animationSpec = tween(DETAIL_EXIT_DURATION_MS, easing = FastOutSlowInEasing),
-        targetOffsetY = { fullHeight -> fullHeight / 8 }
-    ) + fadeOut(
-        animationSpec = tween(DETAIL_EXIT_DURATION_MS - 20, easing = FastOutSlowInEasing)
-    ) + scaleOut(
-        targetScale = 0.96f,
-        animationSpec = tween(DETAIL_EXIT_DURATION_MS, easing = FastOutSlowInEasing)
-    )
 
 @Composable
 fun FinoraNavHost(
@@ -299,15 +279,40 @@ fun FinoraNavHost(
     modifier: Modifier = Modifier
 ) {
     val isRtl = language.isRtl
+    val motionEnabled = rememberFinoraMotionEnabled()
 
     NavHost(
         navController = navController,
         startDestination = FinoraRoutes.ROUTE_DASHBOARD,
         modifier = modifier,
-        enterTransition = { tabEnterTransition(isRtl) },
-        exitTransition = { tabExitTransition(isRtl) },
-        popEnterTransition = { tabEnterTransition(isRtl) },
-        popExitTransition = { tabExitTransition(isRtl) }
+        enterTransition = {
+            if (isDetailRoute(targetState.destination.route)) {
+                detailEnterTransition(isRtl, motionEnabled)
+            } else {
+                tabEnterTransition(motionEnabled)
+            }
+        },
+        exitTransition = {
+            if (isDetailRoute(initialState.destination.route)) {
+                detailPopExitTransition(isRtl, motionEnabled)
+            } else {
+                tabExitTransition(motionEnabled)
+            }
+        },
+        popEnterTransition = {
+            if (isDetailRoute(targetState.destination.route)) {
+                detailEnterTransition(isRtl, motionEnabled)
+            } else {
+                tabEnterTransition(motionEnabled)
+            }
+        },
+        popExitTransition = {
+            if (isDetailRoute(initialState.destination.route)) {
+                detailPopExitTransition(isRtl, motionEnabled)
+            } else {
+                tabExitTransition(motionEnabled)
+            }
+        }
     ) {
         composable(route = FinoraRoutes.ROUTE_DASHBOARD) {
             DashboardScreen(
@@ -435,13 +440,7 @@ fun FinoraNavHost(
             )
         }
 
-        composable(
-            route = FinoraRoutes.ROUTE_VISUAL_PIE_REPORT,
-            enterTransition = { detailEnterTransition() },
-            exitTransition = { detailPopExitTransition() },
-            popEnterTransition = { detailEnterTransition() },
-            popExitTransition = { detailPopExitTransition() }
-        ) {
+        composable(route = FinoraRoutes.ROUTE_VISUAL_PIE_REPORT) {
             VisualPieReportScreen(
                 state = state,
                 onBack = { navController.popBackStack() },
@@ -456,11 +455,7 @@ fun FinoraNavHost(
 
         composable(
             route = FinoraRoutes.ROUTE_TOOLS_PATTERN,
-            arguments = listOf(navArgument("tab") { type = NavType.StringType; defaultValue = FinancialToolTab.DEBTS.key }),
-            enterTransition = { detailEnterTransition() },
-            exitTransition = { detailPopExitTransition() },
-            popEnterTransition = { detailEnterTransition() },
-            popExitTransition = { detailPopExitTransition() }
+            arguments = listOf(navArgument("tab") { type = NavType.StringType; defaultValue = FinancialToolTab.DEBTS.key })
         ) { backStackEntry ->
             val initialTab = FinancialToolTab.fromKey(backStackEntry.arguments?.getString("tab"))
             FinancialToolsScreen(
