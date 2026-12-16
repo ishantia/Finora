@@ -14,6 +14,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -396,6 +397,11 @@ fun FinoraTheme(
 
     val colorScheme = buildColorScheme(themePalette, darkTheme)
     val semanticColors = buildSemanticColors(themePalette, darkTheme)
+    val finoraSurfaces = remember(themePalette, darkTheme, colorScheme) {
+        buildFinoraSurfaces(themePalette, darkTheme, colorScheme)
+    }
+    val finoraShapes = remember(cornerStyle) { finoraShapesFor(cornerStyle) }
+    val finoraTextStyles = remember { finoraTextStyles() }
     val layoutDirection = if (language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
 
     CompositionLocalProvider(
@@ -403,7 +409,10 @@ fun FinoraTheme(
         LocalFinanceColors provides semanticColors,
         LocalAppLanguage provides language,
         LocalAppStrings provides appStringsFor(language),
-        LocalHideBalances provides hideBalances
+        LocalHideBalances provides hideBalances,
+        LocalFinoraSurfaces provides finoraSurfaces,
+        LocalFinoraShapes provides finoraShapes,
+        LocalFinoraTextStyles provides finoraTextStyles
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
