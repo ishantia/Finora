@@ -7,11 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,36 +21,27 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.data.SavingsGoal
-import com.example.model.AccountWithBalance
 import com.example.model.CurrencyUnit
 import com.example.model.FinanceAccount
 import com.example.model.FinanceTransaction
 import com.example.model.TransactionType
-import com.example.ui.components.EmptyLedgerCard
 import com.example.ui.components.OverallBudgetGoalCard
 import com.example.ui.components.RecurringBillsSummaryCard
 import com.example.ui.components.SavingsGoalsSectionCard
-import com.example.ui.components.TransactionItemRow
-import com.example.ui.components.parseHexColor
 import com.example.util.AppLanguage
 import com.example.util.LocalAppLanguage
-import com.example.util.LocalAppStrings
 import com.example.util.LocalHideBalances
 import com.example.util.formatLocalizedAmount
 import com.example.util.formatLocalizedDigits
-import com.example.util.localizedLabel
 import com.example.viewmodel.FinanceUiState
 
 @Composable
@@ -81,9 +69,6 @@ fun DashboardScreen(
     onOpenFinancialTool: (FinancialToolTab) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val accountMap = state.accountsWithBalance.associateBy { it.account.id }
-    val strings = LocalAppStrings.current
-    val language = LocalAppLanguage.current
     val hideBalances = LocalHideBalances.current
 
     Box(
@@ -97,7 +82,7 @@ fun DashboardScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            item {
+            item(key = "dashboard_header") {
                 DashboardGreetingHeader(
                     state = state,
                     onOpenVisualPieReport = onOpenVisualPieReport,
@@ -105,7 +90,7 @@ fun DashboardScreen(
                 )
             }
 
-            item {
+            item(key = "dashboard_month") {
                 DashboardMonthBar(
                     yearMonth = state.selectedYearMonth,
                     onPreviousMonth = onPreviousMonth,
@@ -115,7 +100,7 @@ fun DashboardScreen(
             }
 
             // Finora Obsidian-Emerald & Gold balance hero (Wallet-style top pass)
-            item {
+            item(key = "dashboard_balance_hero") {
                 DashboardBalanceHero(
                     state = state,
                     hideBalances = hideBalances,
@@ -126,7 +111,7 @@ fun DashboardScreen(
 
             // Active Budget Alert Banner (approaching or exceeded cap)
             if (state.activeBudgetAlerts.isNotEmpty()) {
-                item {
+                item(key = "dashboard_budget_alert") {
                     DashboardBudgetAlertBanner(
                         alerts = state.activeBudgetAlerts,
                         onClick = onOpenBudgets
@@ -135,48 +120,41 @@ fun DashboardScreen(
             }
 
             // Compact Quick Actions
-            item {
+            item(key = "dashboard_quick_actions") {
                 DashboardQuickActions(
                     onQuickAddTransaction = onQuickAddTransaction,
                     onOpenTransfer = onOpenTransfer
                 )
             }
 
-            // Smart Financial Tools Strip (Debts/Checks, Gold & Assets, Recurring, Split Bill, Categories)
-            item {
-                FinancialToolsQuickStrip(
-                    activeDebtsCount = activeDebtsCount,
-                    portfolioTotalValue = portfolioTotalValue,
-                    currency = state.currency,
-                    hideBalances = hideBalances,
-                    onOpenTool = onOpenFinancialTool
-                )
-            }
-
-            // Accounts Carousel
+            // Wallet-style account passes
             if (state.accountsWithBalance.isNotEmpty()) {
-                item {
-                    SectionHeaderRow(
-                        title = strings.accountsSection,
-                        actionLabel = if (language == AppLanguage.EN) "Manage" else "مدیریت",
-                        onAction = onOpenBudgets
+                item(key = "dashboard_accounts") {
+                    DashboardAccountsSection(
+                        accounts = state.accountsWithBalance,
+                        currency = state.currency,
+                        hideBalances = hideBalances,
+                        onAccountClick = onAccountClick,
+                        onManageAccounts = onOpenBudgets
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(state.accountsWithBalance, key = { it.account.id }) { item ->
-                            AccountCompactCard(
-                                item = item,
-                                currency = state.currency,
-                                hideBalances = hideBalances,
-                                onClick = { onAccountClick(item.account) }
-                            )
-                        }
-                    }
                 }
             }
 
+            // Grouped recent transactions
+            item(key = "dashboard_recent_transactions") {
+                DashboardRecentTransactionsSection(
+                    transactions = state.recentTransactions,
+                    accounts = state.accountsWithBalance,
+                    currency = state.currency,
+                    hideBalances = hideBalances,
+                    onTransactionClick = onTransactionClick,
+                    onViewAllTransactions = onViewAllTransactions,
+                    onAddTransaction = { onQuickAddTransaction(TransactionType.EXPENSE) }
+                )
+            }
+
             // Monthly Budget Goal Card (overall cap + daily safe spend)
-            item {
+            item(key = "dashboard_overall_budget") {
                 OverallBudgetGoalCard(
                     status = state.overallBudgetStatus,
                     warningThresholdPercent = state.budgetWarningThresholdPercent,
@@ -187,7 +165,7 @@ fun DashboardScreen(
             }
 
             // Savings Goals Card
-            item {
+            item(key = "dashboard_savings_goals") {
                 SavingsGoalsSectionCard(
                     goals = savingsGoals,
                     currency = state.currency,
@@ -198,7 +176,7 @@ fun DashboardScreen(
             }
 
             // Recurring Bills & Subscriptions Overview
-            item {
+            item(key = "dashboard_recurring_bills") {
                 RecurringBillsSummaryCard(
                     allTransactions = state.allTransactions,
                     currency = state.currency,
@@ -206,125 +184,16 @@ fun DashboardScreen(
                 )
             }
 
-            // Recent Transactions
-            item {
-                SectionHeaderRow(
-                    title = strings.recentTransactionsSection,
-                    actionLabel = strings.viewAll,
-                    onAction = onViewAllTransactions
+            // Smart Financial Tools Strip (Debts/Checks, Gold & Assets, Recurring, Split Bill, Categories)
+            item(key = "dashboard_financial_tools") {
+                FinancialToolsQuickStrip(
+                    activeDebtsCount = activeDebtsCount,
+                    portfolioTotalValue = portfolioTotalValue,
+                    currency = state.currency,
+                    hideBalances = hideBalances,
+                    onOpenTool = onOpenFinancialTool
                 )
             }
-
-            if (state.recentTransactions.isEmpty()) {
-                item {
-                    EmptyLedgerCard(
-                        title = stringResource(R.string.no_transactions_title),
-                        subtitle = stringResource(R.string.no_transactions_subtitle),
-                        ctaLabel = stringResource(R.string.add_transaction),
-                        onCtaClick = { onQuickAddTransaction(TransactionType.EXPENSE) }
-                    )
-                }
-            } else {
-                items(state.recentTransactions, key = { it.id }) { tx ->
-                    TransactionItemRow(
-                        transaction = tx,
-                        account = accountMap[tx.accountId]?.account,
-                        currency = state.currency,
-                        onClick = { onTransactionClick(tx) }
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AccountCompactCard(
-    item: AccountWithBalance,
-    currency: CurrencyUnit,
-    hideBalances: Boolean,
-    onClick: () -> Unit
-) {
-    val accent = parseHexColor(item.account.colorHex)
-    val language = LocalAppLanguage.current
-    Surface(
-        modifier = Modifier
-            .width(172.dp)
-            .clip(MaterialTheme.shapes.large)
-            .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(accent.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = item.account.parsedType().icon,
-                        contentDescription = item.account.name,
-                        tint = accent,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-                Text(
-                    text = item.account.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = formatLocalizedAmount(
-                    amount = item.currentBalance,
-                    currency = currency,
-                    language = language,
-                    masked = hideBalances
-                ),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = item.account.parsedType().localizedLabel(language),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
-private fun SectionHeaderRow(
-    title: String,
-    actionLabel: String,
-    onAction: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        TextButton(onClick = onAction) {
-            Text(text = actionLabel, fontWeight = FontWeight.SemiBold)
         }
     }
 }
