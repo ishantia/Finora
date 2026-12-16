@@ -89,15 +89,27 @@ class BankSmsReceiver : BroadcastReceiver() {
                         appCurrency = profileCurrency
                     ) ?: return@forEach
 
-                    val fingerprint = "${BankSmsParser.normalizeSender(sender)}_${parsed.type.raw}_${parsed.rawAmount}"
-                    if (store.isDuplicateAndRecord(fingerprint, nowMillis)) {
-                        Log.d(TAG, "Skipping duplicate bank SMS: $fingerprint")
+                    if (store.isDuplicateAndRecord(
+                            sender = sender,
+                            type = parsed.type,
+                            rawAmount = parsed.rawAmount,
+                            messageBody = fullBody,
+                            nowMillis = nowMillis
+                        )
+                    ) {
+                        Log.d(TAG, "Skipping duplicate bank SMS from $sender with amount ${parsed.rawAmount}")
                         return@forEach
                     }
 
                     val chosenAccountId = parsed.rule.targetAccountId
                         ?.takeIf { id -> accounts.any { it.id == id } }
                         ?: defaultBankAccountId
+                    val notificationId = listOf(
+                        BankSmsParser.normalizeSender(sender),
+                        parsed.type.raw,
+                        parsed.rawAmount.toString(),
+                        BankSmsParser.normalizeText(fullBody).hashCode().toString()
+                    ).joinToString("_").hashCode()
 
                     val addResult = dataSource.addTransaction(
                         userId = userId,
@@ -123,7 +135,7 @@ class BankSmsReceiver : BroadcastReceiver() {
                             context = appContext,
                             title = "تراکنش خودکار ثبت شد (${parsed.rule.bankName})",
                             body = "$typeLabel: $amountText",
-                            notificationId = fingerprint.hashCode()
+                            notificationId = notificationId
                         )
                     } else {
                         Log.w(TAG, "Failed saving auto bank SMS tx: ${addResult.exceptionOrNull()?.message}")

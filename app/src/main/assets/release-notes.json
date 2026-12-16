@@ -1,6 +1,37 @@
 {
   "releases": [
     {
+      "version": "1.7.2",
+      "versionCode": 12,
+      "dateFa": "آذر ۱۴۰۵",
+      "dateEn": "Dec 2026",
+      "summaryFa": "افزایش حریم خصوصی اطلاعات مالی و اصلاح تشخیص پیامک‌های تکراری؛ اکنون تست‌های واحد نیز پیش از انتشار در GitHub Actions اجرا می‌شوند.",
+      "summaryEn": "Improved financial-data privacy and bank SMS duplicate detection; JVM and Robolectric tests now gate GitHub Actions releases.",
+      "changes": [
+        {
+          "type": "fix",
+          "titleFa": "جلوگیری از بکاپ سیستمی ناخواسته اطلاعات مالی",
+          "descriptionFa": "بکاپ خودکار اندروید برای داده‌های خصوصی برنامه غیرفعال شد تا اطلاعات مالی و تنظیمات مهمان بدون اطلاع کاربر در فضای ابری سیستم کپی نشوند؛ خروجی و بکاپ دستی برنامه همچنان در دسترس است.",
+          "titleEn": "Prevented Unintended Android System Backups",
+          "descriptionEn": "Disabled Android Auto Backup for private app data so financial records and guest details are not silently copied to cloud backups. Finora's explicit export and backup features remain available."
+        },
+        {
+          "type": "fix",
+          "titleFa": "اصلاح حذف اشتباهی تراکنش‌های هم‌مبلغ پیامکی",
+          "descriptionFa": "شناسه پیامک اکنون از متن نرمال‌شده آن نیز ساخته می‌شود؛ در نتیجه ارسال مجدد همان پیامک تکراری می‌ماند اما دو تراکنش مستقل با مبلغ یکسان حذف نمی‌شوند.",
+          "titleEn": "Fixed Duplicate Bank SMS Transaction Detection",
+          "descriptionEn": "SMS deduplication now includes a hash of the normalized message body, suppressing carrier redelivery without dropping distinct transactions that share the same sender and amount."
+        },
+        {
+          "type": "improvement",
+          "titleFa": "اجرای خودکار تست‌ها پیش از انتشار",
+          "descriptionFa": "تست‌های JVM و Robolectric به روند GitHub Actions اضافه شدند تا پیش از ساخت و انتشار فایل‌های APK اجرا شوند.",
+          "titleEn": "CI Test Gate Before Release",
+          "descriptionEn": "JVM and Robolectric unit tests now run in GitHub Actions before release APKs are built and published."
+        }
+      ]
+    },
+    {
       "version": "1.7.1",
       "versionCode": 11,
       "dateFa": "آذر ۱۴۰۵",

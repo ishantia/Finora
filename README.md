@@ -25,7 +25,7 @@
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
 [![Offline First](https://img.shields.io/badge/100%25_Offline_First-No_Login_Required-0A8754?style=for-the-badge)](README.md)
 [![Min SDK](https://img.shields.io/badge/Min%20SDK-24%20(Android%207.0)-0A8754?style=for-the-badge)](https://developer.android.com/about/versions/nougat)
-[![Version](https://img.shields.io/badge/Version-1.7.1-FFB82E?style=for-the-badge)](app/src/main/assets/release-notes.json)
+[![Version](https://img.shields.io/badge/Version-1.7.2-FFB82E?style=for-the-badge)](app/src/main/assets/release-notes.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-0EA5E9?style=for-the-badge)](LICENSE)
 
 </div>
@@ -66,7 +66,7 @@
 
 ### Onboarding Tutorial, Backups & Smart Updates
 - **100% Login-Free & Interactive Usage Tutorial**: No Google Sign-In, no account barrier, and no VPN required. First-time users get a clean 4-step interactive walkthrough covering every tool (also replayable anytime from Settings).
-- **Automatic Midnight Backup (SAF / Device & Drive) & CSV Export**: Schedule automatic daily 00:15 JSON backups via Android's native Storage Access Framework (zero OAuth / zero 403 errors) or export UTF-8 BOM CSV reports for Excel & Google Sheets.
+- **Automatic Midnight Backup (SAF / Device & Drive) & CSV Export**: Schedule automatic daily 00:15 JSON backups via Android's native Storage Access Framework (zero OAuth / zero 403 errors) or export UTF-8 BOM CSV reports for Excel & Google Sheets. Android system Auto Backup is disabled to keep private financial data out of unrequested device/cloud backups.
 - **Localized Update & Post-Update "What's New" System**: Automatically matches your phone's CPU architecture (`arm64-v8a` / `armeabi-v7a` / `universal`), shows clear Persian/English feature descriptions before downloading, and displays a "What's New" changelog right after updating.
 
 ---

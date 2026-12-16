@@ -9,6 +9,7 @@ import com.example.model.CurrencyUnit
 import com.example.model.TransactionType
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
 import java.util.UUID
 
 enum class BankSmsCurrencyMode(val raw: String, val labelFa: String, val labelEn: String) {
@@ -127,9 +128,24 @@ class BankSmsStore(context: Context) {
     }
 
     /**
-     * Prevents duplicate recording when carriers split or redeliver the same SMS within 2 minutes.
+     * Prevents duplicate recording when carriers redeliver the same SMS within 2 minutes, without
+     * dropping distinct transactions that happen to have the same sender, type, and amount.
      */
-    fun isDuplicateAndRecord(fingerprint: String, nowMillis: Long = System.currentTimeMillis()): Boolean {
+    fun isDuplicateAndRecord(
+        sender: String,
+        type: TransactionType,
+        rawAmount: Long,
+        messageBody: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        val normalizedBody = BankSmsParser.normalizeText(messageBody)
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        val bodyHash = MessageDigest.getInstance("SHA-256")
+            .digest(normalizedBody.toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> (byte.toInt() and 0xff).toString(16).padStart(2, '0') }
+        val fingerprint = "${BankSmsParser.normalizeSender(sender)}_${type.raw}_${rawAmount}_$bodyHash"
+
         val raw = prefs.getString(KEY_RECENT_FINGERPRINTS, null)
         val entries = mutableListOf<Pair<String, Long>>()
         if (raw != null) {
@@ -139,7 +155,7 @@ class BankSmsStore(context: Context) {
                     val obj = arr.optJSONObject(i) ?: continue
                     val key = obj.optString("k")
                     val ts = obj.optLong("t", 0L)
-                    if (key.isNotEmpty() && nowMillis - ts < DEDUP_WINDOW_MS) {
+                    if (key.isNotEmpty() && ts <= nowMillis && nowMillis - ts < DEDUP_WINDOW_MS) {
                         entries.add(key to ts)
                     }
                 }

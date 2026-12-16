@@ -84,6 +84,9 @@ jobs:
         with:
           gradle-version: 9.3.1
 
+      - name: Run JVM & Robolectric unit tests
+        run: gradle :app:testDebugUnitTest --no-daemon
+
       - name: Build Signed Release ABI-Split & Universal APKs
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
