@@ -142,6 +142,7 @@ jobs:
 
       - name: Run JVM & Robolectric unit tests
         id: unit_tests
+        continue-on-error: ${{ github.ref_name == 'experimental' }}
         env:
           APP_FLAVOR_TITLE: ${{ steps.app_variant.outputs.flavor_title }}
         run: |
@@ -600,12 +601,15 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_MESSAGE_ID: ${{ steps.telegram_build_start.outputs.message_id }}
           APP_FLAVOR: ${{ steps.app_variant.outputs.flavor }}
+          UNIT_TEST_OUTCOME: ${{ steps.unit_tests.outcome }}
           JOB_STATUS: ${{ job.status }}
         run: |
           CURRENT_PROGRESS=$(cat "$RUNNER_TEMP/finora-build-progress" 2>/dev/null || echo 0)
           CURRENT_PROGRESS=${CURRENT_PROGRESS:-0}
           if [ "$JOB_STATUS" = "success" ]; then
-            if [ "$APP_FLAVOR" = "experimental" ]; then
+            if [ "$APP_FLAVOR" = "experimental" ] && [ "$UNIT_TEST_OUTCOME" = "failure" ]; then
+              STATUS_TEXT="⚠️ بیلد آزمایشی آماده شد؛ تست‌ها ناموفق بودند، گزارش در GitHub Actions است"
+            elif [ "$APP_FLAVOR" = "experimental" ]; then
               STATUS_TEXT="✅ بیلد آزمایشی فینورا آماده شد"
             else
               STATUS_TEXT="✅ بیلد و انتشار فینورا با موفقیت انجام شد"
