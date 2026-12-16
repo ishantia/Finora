@@ -760,7 +760,10 @@ fun FinoraMonthSelector(
     nextContentDescription: String,
     modifier: Modifier = Modifier,
     onJumpToCurrentMonth: (() -> Unit)? = null,
-    jumpContentDescription: String? = null
+    jumpContentDescription: String? = null,
+    previousModifier: Modifier = Modifier,
+    jumpModifier: Modifier = Modifier,
+    nextModifier: Modifier = Modifier
 ) {
     val surfaces = FinoraTheme.surfaces
     val shapes = FinoraTheme.shapes
@@ -791,7 +794,9 @@ fun FinoraMonthSelector(
         ) {
             IconButton(
                 onClick = onPreviousMonth,
-                modifier = Modifier.size(FinoraSpacing.touchTarget)
+                modifier = Modifier
+                    .size(FinoraSpacing.touchTarget)
+                    .then(previousModifier)
             ) {
                 Icon(
                     imageVector = previousIcon,
@@ -811,7 +816,9 @@ fun FinoraMonthSelector(
             if (onJumpToCurrentMonth != null && jumpContentDescription != null) {
                 IconButton(
                     onClick = onJumpToCurrentMonth,
-                    modifier = Modifier.size(FinoraSpacing.touchTarget)
+                    modifier = Modifier
+                        .size(FinoraSpacing.touchTarget)
+                        .then(jumpModifier)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Today,
@@ -823,7 +830,9 @@ fun FinoraMonthSelector(
             }
             IconButton(
                 onClick = onNextMonth,
-                modifier = Modifier.size(FinoraSpacing.touchTarget)
+                modifier = Modifier
+                    .size(FinoraSpacing.touchTarget)
+                    .then(nextModifier)
             ) {
                 Icon(
                     imageVector = nextIcon,

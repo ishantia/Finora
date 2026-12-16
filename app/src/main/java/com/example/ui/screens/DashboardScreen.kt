@@ -1,9 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,19 +19,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.PieChart
-import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,12 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,20 +41,16 @@ import com.example.model.CurrencyUnit
 import com.example.model.FinanceAccount
 import com.example.model.FinanceTransaction
 import com.example.model.TransactionType
-import com.example.ui.components.BudgetAlertBannerCard
 import com.example.ui.components.EmptyLedgerCard
-import com.example.ui.components.JalaliMonthSelector
 import com.example.ui.components.OverallBudgetGoalCard
 import com.example.ui.components.RecurringBillsSummaryCard
 import com.example.ui.components.SavingsGoalsSectionCard
 import com.example.ui.components.TransactionItemRow
 import com.example.ui.components.parseHexColor
-import com.example.ui.theme.LocalFinanceColors
 import com.example.util.AppLanguage
 import com.example.util.LocalAppLanguage
 import com.example.util.LocalAppStrings
 import com.example.util.LocalHideBalances
-import com.example.util.PersianCalendarUtils
 import com.example.util.formatLocalizedAmount
 import com.example.util.formatLocalizedDigits
 import com.example.util.localizedLabel
@@ -105,7 +82,6 @@ fun DashboardScreen(
     modifier: Modifier = Modifier
 ) {
     val accountMap = state.accountsWithBalance.associateBy { it.account.id }
-    val financeColors = LocalFinanceColors.current
     val strings = LocalAppStrings.current
     val language = LocalAppLanguage.current
     val hideBalances = LocalHideBalances.current
@@ -122,94 +98,15 @@ fun DashboardScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_finora_logo),
-                            contentDescription = strings.brandName,
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(RoundedCornerShape(12.dp)),
-                            contentScale = ContentScale.Fit
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            val greetingName = state.userProfile.displayName.takeIf { it.isNotBlank() } ?: strings.defaultUserName
-                            Text(
-                                text = "${strings.greetingPrefix} $greetingName",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = strings.brandName,
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            IconButton(
-                                onClick = onOpenVisualPieReport,
-                                modifier = Modifier.testTag("dashboard_open_visual_pie_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PieChart,
-                                    contentDescription = strings.visualPieTitle,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                        }
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                            modifier = Modifier
-                                .clip(MaterialTheme.shapes.small)
-                                .clickable(onClick = onOpenReports)
-                        ) {
-                            val savingsPct = formatLocalizedDigits(
-                                state.monthlyReport.savingsRatePercent.toString(),
-                                language
-                            )
-                            val pctSymbol = if (language == AppLanguage.FA) "٪" else "%"
-                            Text(
-                                text = "${strings.savingsBadgePrefix} $savingsPct$pctSymbol",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
-                            )
-                        }
-                    }
-                }
+                DashboardGreetingHeader(
+                    state = state,
+                    onOpenVisualPieReport = onOpenVisualPieReport,
+                    onOpenReports = onOpenReports
+                )
             }
 
             item {
-                JalaliMonthSelector(
+                DashboardMonthBar(
                     yearMonth = state.selectedYearMonth,
                     onPreviousMonth = onPreviousMonth,
                     onNextMonth = onNextMonth,
@@ -217,9 +114,9 @@ fun DashboardScreen(
                 )
             }
 
-            // Finora Obsidian-Emerald & Gold Balance Hero Card (adapts to selected theme palette)
+            // Finora Obsidian-Emerald & Gold balance hero (Wallet-style top pass)
             item {
-                BalanceHeroCard(
+                DashboardBalanceHero(
                     state = state,
                     hideBalances = hideBalances,
                     onToggleHideBalances = onToggleHideBalances,
@@ -230,47 +127,19 @@ fun DashboardScreen(
             // Active Budget Alert Banner (approaching or exceeded cap)
             if (state.activeBudgetAlerts.isNotEmpty()) {
                 item {
-                    BudgetAlertBannerCard(
+                    DashboardBudgetAlertBanner(
                         alerts = state.activeBudgetAlerts,
                         onClick = onOpenBudgets
                     )
                 }
             }
 
-            // Quick Action Row
+            // Compact Quick Actions
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    QuickActionTile(
-                        label = strings.addExpense,
-                        icon = Icons.Rounded.Remove,
-                        accentColor = financeColors.expense,
-                        onClick = { onQuickAddTransaction(TransactionType.EXPENSE) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("quick_add_expense_button")
-                    )
-                    QuickActionTile(
-                        label = strings.addIncome,
-                        icon = Icons.Rounded.Add,
-                        accentColor = financeColors.income,
-                        onClick = { onQuickAddTransaction(TransactionType.INCOME) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("quick_add_income_button")
-                    )
-                    QuickActionTile(
-                        label = strings.transferAction,
-                        icon = Icons.Rounded.SwapHoriz,
-                        accentColor = MaterialTheme.colorScheme.primary,
-                        onClick = onOpenTransfer,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("quick_transfer_button")
-                    )
-                }
+                DashboardQuickActions(
+                    onQuickAddTransaction = onQuickAddTransaction,
+                    onOpenTransfer = onOpenTransfer
+                )
             }
 
             // Smart Financial Tools Strip (Debts/Checks, Gold & Assets, Recurring, Split Bill, Categories)
@@ -365,240 +234,6 @@ fun DashboardScreen(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun BalanceHeroCard(
-    state: FinanceUiState.Ready,
-    hideBalances: Boolean,
-    onToggleHideBalances: () -> Unit,
-    onOpenReports: () -> Unit
-) {
-    val financeColors = LocalFinanceColors.current
-    val strings = LocalAppStrings.current
-    val language = LocalAppLanguage.current
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.extraLarge)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        financeColors.heroStart,
-                        financeColors.heroMid,
-                        financeColors.heroEnd
-                    )
-                )
-            )
-            .border(
-                BorderStroke(1.dp, Color.White.copy(alpha = 0.26f)),
-                MaterialTheme.shapes.extraLarge
-            )
-            .clickable(onClick = onOpenReports)
-            .padding(20.dp)
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = strings.totalBalanceLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = Color.White.copy(alpha = 0.84f)
-                    )
-                    IconButton(
-                        onClick = onToggleHideBalances,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .testTag("dashboard_toggle_privacy_button")
-                    ) {
-                        Icon(
-                            imageVector = if (hideBalances) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                            contentDescription = if (hideBalances) strings.showBalancesCd else strings.hideBalancesCd,
-                            tint = Color.White.copy(alpha = 0.85f),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-                Surface(
-                    shape = CircleShape,
-                    color = financeColors.heroGold.copy(alpha = 0.22f)
-                ) {
-                    val netText = if (hideBalances) {
-                        "••••"
-                    } else if (language == AppLanguage.FA) {
-                        "تراز ماه: ${PersianCalendarUtils.formatCompactAmount(state.monthlyReport.netBalance)}"
-                    } else {
-                        "Net: ${formatLocalizedAmount(state.monthlyReport.netBalance, state.currency, language, includeSign = true)}"
-                    }
-                    Text(
-                        text = netText,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = financeColors.heroGold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Text(
-                text = formatLocalizedAmount(
-                    amount = state.totalNetBalance,
-                    currency = state.currency,
-                    language = language,
-                    masked = hideBalances
-                ),
-                style = MaterialTheme.typography.displayMedium,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
-            )
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                HeroFlowPill(
-                    label = strings.monthIncomeLabel,
-                    amountText = formatLocalizedAmount(
-                        amount = state.monthlyReport.totalIncome,
-                        currency = state.currency,
-                        language = language,
-                        masked = hideBalances
-                    ),
-                    icon = Icons.Rounded.ArrowDownward,
-                    iconBg = Color(0xFF2CE584).copy(alpha = 0.24f),
-                    iconTint = Color(0xFF8CF7B8),
-                    modifier = Modifier.weight(1f)
-                )
-                HeroFlowPill(
-                    label = strings.monthExpenseLabel,
-                    amountText = formatLocalizedAmount(
-                        amount = state.monthlyReport.totalExpense,
-                        currency = state.currency,
-                        language = language,
-                        masked = hideBalances
-                    ),
-                    icon = Icons.Rounded.ArrowUpward,
-                    iconBg = Color(0xFFFF7A6B).copy(alpha = 0.24f),
-                    iconTint = Color(0xFFFFB2A8),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun HeroFlowPill(
-    label: String,
-    amountText: String,
-    icon: ImageVector,
-    iconBg: Color,
-    iconTint: Color,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
-        color = Color.White.copy(alpha = 0.12f)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(iconBg),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = iconTint,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Column {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.78f)
-                )
-                Text(
-                    text = amountText,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun QuickActionTile(
-    label: String,
-    icon: ImageVector,
-    accentColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier
-            .heightIn(min = 64.dp)
-            .clip(MaterialTheme.shapes.medium)
-            .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(accentColor.copy(alpha = 0.15f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = accentColor,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
