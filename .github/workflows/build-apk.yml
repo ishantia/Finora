@@ -146,19 +146,21 @@ jobs:
           APP_FLAVOR_TITLE: ${{ steps.app_variant.outputs.flavor_title }}
         run: |
           set +e
-          gradle ":app:test${APP_FLAVOR_TITLE}DebugUnitTest" --no-daemon
-          TEST_STATUS=$?
+          gradle ":app:test${APP_FLAVOR_TITLE}DebugUnitTest" --no-daemon 2>&1 | tee "$RUNNER_TEMP/finora-unit-tests.log"
+          TEST_STATUS=${PIPESTATUS[0]}
           set -e
           if [ "$TEST_STATUS" -eq 0 ]; then
             exit 0
           fi
 
-          python3 - "$APP_FLAVOR_TITLE" <<'PY'
+          python3 - "$APP_FLAVOR_TITLE" "$RUNNER_TEMP/finora-unit-tests.log" <<'PY'
           import glob
+          import re
           import sys
           import xml.etree.ElementTree as ET
 
           flavor = sys.argv[1]
+          log_path = sys.argv[2]
           reports = glob.glob(f"app/build/test-results/test{flavor}DebugUnitTest/*.xml")
           failures = 0
           for report in reports:
@@ -177,6 +179,21 @@ jobs:
                   print(f"::error title=JUnit failure::{message}")
           if failures == 0:
               print("::error title=JUnit failure::Gradle tests failed before producing individual JUnit failure records.")
+              try:
+                  with open(log_path, "r", encoding="utf-8", errors="replace") as log_file:
+                      lines = log_file.read().splitlines()
+              except OSError as error:
+                  lines = [f"Could not read the Gradle test log: {error}"]
+              diagnostics = [line for line in lines if re.search(
+                  r"FAILURE:|What went wrong:|Execution failed|e: file://|error:|Could not find|Unresolved reference|No matching|failed to",
+                  line,
+                  re.IGNORECASE
+              )]
+              if not diagnostics:
+                  diagnostics = lines[-25:]
+              summary = "\\n".join(diagnostics[-25:])[-5000:]
+              summary = summary.replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A")
+              print(f"::error title=Gradle test diagnostics::{summary}")
           PY
           exit "$TEST_STATUS"
 
@@ -185,7 +202,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: Finora-${{ steps.app_variant.outputs.flavor }}-unit-test-reports
-          path: app/build/test-results/**/*.xml
+          path: |
+            app/build/test-results/**/*.xml
+            ${{ runner.temp }}/finora-unit-tests.log
           if-no-files-found: warn
           retention-days: 7
 
