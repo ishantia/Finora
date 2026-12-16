@@ -23,6 +23,7 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,7 +71,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
@@ -132,8 +132,8 @@ import com.example.ui.components.WhatsNewChangelogDialog
 import com.example.ui.screens.OnboardingTutorialScreen
 import com.example.ui.theme.AppThemePalette
 import com.example.ui.theme.CornerStyle
+import com.example.ui.theme.FinoraSystemBarsEffect
 import com.example.ui.theme.FinoraTheme
-import com.example.ui.theme.GlassmorphismBackdrop
 import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.ThemeMode
 import com.example.update.AppUpdateInfo
@@ -201,14 +201,14 @@ class MainActivity : ComponentActivity() {
                 language = customization.language,
                 hideBalances = customization.hideBalances
             ) {
+                val surfaces = FinoraTheme.surfaces
+                FinoraSystemBarsEffect(darkTheme = surfaces.isDark)
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = Color.Transparent
+                    color = surfaces.page
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        GlassmorphismBackdrop(modifier = Modifier.fillMaxSize())
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            AppRoot(
+                        AppRoot(
                             appPreferences = appPreferences,
                             hadPriorInstall = hadPriorInstall,
                             customization = customization,
@@ -269,7 +269,6 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onDismiss = { showSetupPinDialog = false }
                             )
-                        }
                         }
                     }
                 }
@@ -799,11 +798,16 @@ private fun FinoraMainApp(
         }
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    val shellSurfaces = FinoraTheme.surfaces
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(shellSurfaces.page)
+    ) {
         val useNavigationRail = maxWidth >= 600.dp
 
         Scaffold(
-            containerColor = Color.Transparent,
+            containerColor = shellSurfaces.page,
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
