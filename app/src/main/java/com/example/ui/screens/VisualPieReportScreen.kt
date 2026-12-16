@@ -120,7 +120,7 @@ fun VisualPieReportScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 720.dp)
+                .widthIn(max = 680.dp)
         ) {
             FinoraScreenHeader(
                 title = strings.visualPieTitle,

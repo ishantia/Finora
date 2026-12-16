@@ -135,7 +135,7 @@ fun FinancialToolsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 752.dp)
+                .widthIn(max = 720.dp)
         ) {
             FinoraScreenHeader(
                 title = if (isEn) "Financial Tools" else "ابزارهای پیشرفته مالی",

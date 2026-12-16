@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.ui.theme.FinoraMotion
 import com.example.ui.theme.FinoraSpacing
 import com.example.ui.theme.FinoraTheme
@@ -54,7 +55,7 @@ import com.example.ui.theme.rememberFinoraMotionEnabled
 import com.example.util.LocalAppStrings
 
 private val NavBarContentHeight = 56.dp
-private val RailWidth = 88.dp
+private val RailWidth = 96.dp
 private val SidebarWidth = 252.dp
 
 private fun navigationColorSpec(motionEnabled: Boolean): AnimationSpec<Color> =
@@ -154,6 +155,9 @@ private fun FinoraBottomNavItem(
         Text(
             text = label,
             style = styles.caption.copy(
+                fontSize = 10.sp,
+                lineHeight = 13.sp,
+                letterSpacing = 0.1.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
             ),
             color = contentColor,
@@ -268,6 +272,9 @@ private fun FinoraRailItem(
         Text(
             text = tab.localizedLabel(strings),
             style = styles.caption.copy(
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                letterSpacing = 0.1.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
             ),
             color = contentColor,
