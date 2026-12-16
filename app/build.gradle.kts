@@ -25,6 +25,22 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
+  val productionVersionCode = defaultConfig.versionCode ?: 1
+  val betaRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+
+  flavorDimensions += "edition"
+  productFlavors {
+    create("production") {
+      dimension = "edition"
+    }
+    create("experimental") {
+      dimension = "edition"
+      applicationIdSuffix = ".beta"
+      versionCode = productionVersionCode * 100_000 + betaRunNumber
+      versionNameSuffix = "-beta"
+    }
+  }
+
   if (project.findProperty("enableAbiSplits")?.toString()?.toBoolean() == true) {
     splits {
       abi {

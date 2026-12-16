@@ -1,6 +1,11 @@
 package com.example.ui.theme
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -10,6 +15,10 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -117,7 +126,7 @@ private val BaseDarkColorScheme = darkColorScheme(
 
 private fun buildColorScheme(palette: AppThemePalette, darkTheme: Boolean): ColorScheme {
     val base = if (darkTheme) BaseDarkColorScheme else BaseLightColorScheme
-    return when (palette) {
+    val paletteScheme = when (palette) {
         AppThemePalette.FINORA_EMERALD -> base
         AppThemePalette.OCEAN_SAPPHIRE -> if (darkTheme) {
             base.copy(
@@ -230,6 +239,18 @@ private fun buildColorScheme(palette: AppThemePalette, darkTheme: Boolean): Colo
             )
         }
     }
+
+    return paletteScheme.copy(
+        background = if (darkTheme) Color(0xFF0D1420) else Color(0xFFF0F3FA),
+        surface = if (darkTheme) Color(0xFF202C40).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.82f),
+        surfaceVariant = if (darkTheme) Color(0xFF28354B).copy(alpha = 0.74f) else Color(0xFFF9FBFF).copy(alpha = 0.72f),
+        surfaceContainerLowest = if (darkTheme) Color(0xFF1D293B).copy(alpha = 0.82f) else Color.White.copy(alpha = 0.82f),
+        surfaceContainerLow = if (darkTheme) Color(0xFF25334A).copy(alpha = 0.72f) else Color(0xFFF9FBFF).copy(alpha = 0.70f),
+        surfaceContainer = if (darkTheme) Color(0xFF2C3B52).copy(alpha = 0.68f) else Color(0xFFE7ECF5).copy(alpha = 0.66f),
+        surfaceContainerHigh = if (darkTheme) Color(0xFF34445C).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.78f),
+        outline = if (darkTheme) Color(0xFFDFE8F7).copy(alpha = 0.24f) else Color(0xFF71809A).copy(alpha = 0.36f),
+        outlineVariant = if (darkTheme) Color(0xFFDCE7F7).copy(alpha = 0.14f) else Color(0xFF72819A).copy(alpha = 0.20f)
+    )
 }
 
 private fun buildSemanticColors(palette: AppThemePalette, darkTheme: Boolean): FinanceSemanticColors {
@@ -287,16 +308,16 @@ private fun buildSemanticColors(palette: AppThemePalette, darkTheme: Boolean): F
 
 private fun shapesFor(style: CornerStyle): Shapes = when (style) {
     CornerStyle.ROUNDED -> Shapes(
-        small = RoundedCornerShape(12.dp),
-        medium = RoundedCornerShape(18.dp),
-        large = RoundedCornerShape(24.dp),
-        extraLarge = RoundedCornerShape(28.dp)
+        small = RoundedCornerShape(16.dp),
+        medium = RoundedCornerShape(22.dp),
+        large = RoundedCornerShape(28.dp),
+        extraLarge = RoundedCornerShape(34.dp)
     )
     CornerStyle.SOFT -> Shapes(
-        small = RoundedCornerShape(16.dp),
-        medium = RoundedCornerShape(24.dp),
-        large = RoundedCornerShape(30.dp),
-        extraLarge = RoundedCornerShape(36.dp)
+        small = RoundedCornerShape(20.dp),
+        medium = RoundedCornerShape(28.dp),
+        large = RoundedCornerShape(36.dp),
+        extraLarge = RoundedCornerShape(42.dp)
     )
     CornerStyle.SHARP -> Shapes(
         small = RoundedCornerShape(6.dp),
@@ -304,6 +325,58 @@ private fun shapesFor(style: CornerStyle): Shapes = when (style) {
         large = RoundedCornerShape(12.dp),
         extraLarge = RoundedCornerShape(16.dp)
     )
+}
+
+@Composable
+fun GlassmorphismBackdrop(modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = modifier.background(
+            Brush.linearGradient(
+                colors = listOf(
+                    colors.background,
+                    colors.primary.copy(alpha = 0.035f),
+                    colors.tertiary.copy(alpha = 0.045f),
+                    colors.background
+                )
+            )
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .offset(x = (-110).dp, y = 52.dp)
+                .size(330.dp)
+                .blur(64.dp)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            colors.primary.copy(alpha = 0.17f),
+                            colors.primary.copy(alpha = 0.055f),
+                            Color.Transparent
+                        )
+                    ),
+                    CircleShape
+                )
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .offset(x = 120.dp, y = 72.dp)
+                .size(360.dp)
+                .blur(72.dp)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            colors.tertiary.copy(alpha = 0.15f),
+                            colors.tertiary.copy(alpha = 0.045f),
+                            Color.Transparent
+                        )
+                    ),
+                    CircleShape
+                )
+        )
+    }
 }
 
 @Composable

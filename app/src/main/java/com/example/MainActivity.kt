@@ -22,6 +22,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -47,6 +49,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
@@ -66,6 +69,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
@@ -128,6 +133,7 @@ import com.example.ui.screens.OnboardingTutorialScreen
 import com.example.ui.theme.AppThemePalette
 import com.example.ui.theme.CornerStyle
 import com.example.ui.theme.FinoraTheme
+import com.example.ui.theme.GlassmorphismBackdrop
 import com.example.ui.theme.LocalFinanceColors
 import com.example.ui.theme.ThemeMode
 import com.example.update.AppUpdateInfo
@@ -197,10 +203,12 @@ class MainActivity : ComponentActivity() {
             ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
+                    color = Color.Transparent
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        AppRoot(
+                        GlassmorphismBackdrop(modifier = Modifier.fillMaxSize())
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            AppRoot(
                             appPreferences = appPreferences,
                             hadPriorInstall = hadPriorInstall,
                             customization = customization,
@@ -794,6 +802,7 @@ private fun FinoraMainApp(
         val useNavigationRail = maxWidth >= 600.dp
 
         Scaffold(
+            containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
@@ -803,7 +812,15 @@ private fun FinoraMainApp(
                     exit = fadeOut(tween(180)) + shrinkVertically(tween(200, easing = FastOutSlowInEasing))
                 ) {
                     NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .clip(RoundedCornerShape(28.dp))
+                            .border(
+                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                RoundedCornerShape(28.dp)
+                            ),
+                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                        tonalElevation = 8.dp
                     ) {
                         MainTab.entries.forEach { tab ->
                             val selected = currentRoute == tab.route
@@ -824,6 +841,13 @@ private fun FinoraMainApp(
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                     )
                                 },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.86f),
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                ),
                                 modifier = Modifier.testTag(tab.testTag)
                             )
                         }
@@ -840,7 +864,7 @@ private fun FinoraMainApp(
                         },
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(24.dp),
                         modifier = Modifier.testTag("add_transaction_fab")
                     ) {
                         Icon(
@@ -863,7 +887,7 @@ private fun FinoraMainApp(
                     exit = fadeOut(tween(180)) + shrinkHorizontally(tween(200, easing = FastOutSlowInEasing))
                 ) {
                     NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
                     ) {
                         Spacer(modifier = Modifier.height(12.dp))
                         MainTab.entries.forEach { tab ->

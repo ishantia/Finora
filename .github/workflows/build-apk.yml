@@ -25,11 +25,28 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
+      - name: Select production or experimental app variant
+        id: app_variant
+        run: |
+          if [ "$GITHUB_REF_NAME" = "experimental" ]; then
+            echo "flavor=experimental" >> "$GITHUB_OUTPUT"
+            echo "flavor_title=Experimental" >> "$GITHUB_OUTPUT"
+            echo "application_id=ir.ishantia.finora.beta" >> "$GITHUB_OUTPUT"
+            echo "version_suffix=-beta" >> "$GITHUB_OUTPUT"
+          else
+            echo "flavor=production" >> "$GITHUB_OUTPUT"
+            echo "flavor_title=Production" >> "$GITHUB_OUTPUT"
+            echo "application_id=ir.ishantia.finora" >> "$GITHUB_OUTPUT"
+            echo "version_suffix=" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Notify Telegram that a new build started
         id: telegram_build_start
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          APP_FLAVOR: ${{ steps.app_variant.outputs.flavor }}
+          VERSION_SUFFIX: ${{ steps.app_variant.outputs.version_suffix }}
         run: |
           echo "0" > "$RUNNER_TEMP/finora-build-progress"
           if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
@@ -39,8 +56,13 @@ jobs:
           fi
 
           VERSION_NAME=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*\"([^\"]+)\".*/\1/' || true)
+          VERSION_NAME="${VERSION_NAME}${VERSION_SUFFIX}"
           SHORT_SHA="${GITHUB_SHA:0:7}"
-          MESSAGE=$(printf '🚀 بیلد جدید فینورا شروع شد\nنسخه: %s\nکامیت: %s\n⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜ 0%%' "${VERSION_NAME:-نامشخص}" "$SHORT_SHA")
+          BUILD_LABEL="بیلد جدید فینورا شروع شد"
+          if [ "$APP_FLAVOR" = "experimental" ]; then
+            BUILD_LABEL="🧪 بیلد آزمایشی فینورا شروع شد"
+          fi
+          MESSAGE=$(printf '🚀 %s\nنسخه: %s\nکامیت: %s\n⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜ 0%%' "$BUILD_LABEL" "${VERSION_NAME:-نامشخص}" "$SHORT_SHA")
           RESPONSE=$(curl -sS \
             --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
             --data-urlencode "text=${MESSAGE}" \
@@ -91,7 +113,7 @@ jobs:
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+          if [ "$GITHUB_REF_NAME" != "experimental" ] && [ -n "$GOOGLE_SERVICES_JSON" ]; then
             echo "Writing app/google-services.json from GOOGLE_SERVICES_JSON secret"
             if printf '%s' "$GOOGLE_SERVICES_JSON" | grep -q '^[[:space:]]*{'; then
               printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
@@ -115,7 +137,9 @@ jobs:
           gradle-version: 9.3.1
 
       - name: Run JVM & Robolectric unit tests
-        run: gradle :app:testDebugUnitTest --no-daemon
+        env:
+          APP_FLAVOR_TITLE: ${{ steps.app_variant.outputs.flavor_title }}
+        run: gradle ":app:test${APP_FLAVOR_TITLE}DebugUnitTest" --no-daemon
 
       - name: Build Signed Release ABI-Split & Universal APKs
         env:
@@ -126,8 +150,11 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_PROGRESS_ENABLED: ${{ steps.telegram_build_start.outputs.enabled }}
           TELEGRAM_MESSAGE_ID: ${{ steps.telegram_build_start.outputs.message_id }}
+          APP_FLAVOR: ${{ steps.app_variant.outputs.flavor }}
+          APP_FLAVOR_TITLE: ${{ steps.app_variant.outputs.flavor_title }}
         run: |
-          BUILD_COMMAND=(gradle :app:assembleRelease -PenableAbiSplits=true --no-daemon --console=plain)
+          BUILD_TASK=":app:assemble${APP_FLAVOR_TITLE}Release"
+          BUILD_COMMAND=(gradle "$BUILD_TASK" -PenableAbiSplits=true --no-daemon --console=plain)
 
           if [ "$TELEGRAM_PROGRESS_ENABLED" != "true" ]; then
             "${BUILD_COMMAND[@]}"
@@ -135,7 +162,7 @@ jobs:
           fi
 
           TASK_LIST="$RUNNER_TEMP/finora-gradle-dry-run.log"
-          gradle :app:assembleRelease -PenableAbiSplits=true --dry-run --no-daemon --console=plain > "$TASK_LIST" 2>&1
+          gradle "$BUILD_TASK" -PenableAbiSplits=true --dry-run --no-daemon --console=plain > "$TASK_LIST" 2>&1
           TOTAL_TASKS=$(awk '
             /(^|[[:space:]])Task[[:space:]]+:[^[:space:]]+/ { count++; next }
             /^[[:space:]]*:[^[:space:]]+[[:space:]]+(SKIPPED|UP-TO-DATE|NO-SOURCE|FROM-CACHE)([[:space:]]|$)/ { count++ }
@@ -209,14 +236,22 @@ jobs:
 
       - name: Package versioned Release APKs
         id: pkg
+        env:
+          APP_FLAVOR: ${{ steps.app_variant.outputs.flavor }}
+          VERSION_SUFFIX: ${{ steps.app_variant.outputs.version_suffix }}
+          APPLICATION_ID: ${{ steps.app_variant.outputs.application_id }}
         run: |
           VERSION_NAME=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/' || true)
           VERSION_CODE=$(grep -m1 'versionCode' app/build.gradle.kts | sed -E 's/[^0-9]*([0-9]+).*/\1/' || true)
           [ -z "$VERSION_NAME" ] && VERSION_NAME="1.0"
           [ -z "$VERSION_CODE" ] && VERSION_CODE="1"
+          if [ "$APP_FLAVOR" = "experimental" ]; then
+            VERSION_CODE=$((VERSION_CODE * 100000 + ${GITHUB_RUN_NUMBER:-1}))
+          fi
+          VERSION_NAME="${VERSION_NAME}${VERSION_SUFFIX}"
 
           mkdir -p release-apks
-          APK_DIR="app/build/outputs/apk/release"
+          APK_DIR="app/build/outputs/apk/${APP_FLAVOR}/release"
           ls -la "$APK_DIR"
 
           ARM64_SRC=$(find "$APK_DIR" -maxdepth 1 -name '*arm64-v8a*.apk' | head -n 1 || true)
@@ -240,11 +275,14 @@ jobs:
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
           echo "tag_name=v${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "application_id=${APPLICATION_ID}" >> "$GITHUB_OUTPUT"
+          echo "release_notes_version=${VERSION_NAME%-beta}" >> "$GITHUB_OUTPUT"
 
       - name: Verify Release APKs (Signature, 16KB Alignment, ABI Coverage, Manifest)
         env:
           EXPECTED_VERSION_NAME: ${{ steps.pkg.outputs.version_name }}
           EXPECTED_VERSION_CODE: ${{ steps.pkg.outputs.version_code }}
+          EXPECTED_APPLICATION_ID: ${{ steps.pkg.outputs.application_id }}
         run: |
           SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           BUILD_TOOLS_DIR=$(ls -1d "$SDK_ROOT"/build-tools/* | sort -V | tail -n 1)
@@ -257,7 +295,7 @@ jobs:
             echo "zipalign 16KB check: OK"
             BADGING=$("$BUILD_TOOLS_DIR/aapt2" dump badging "$apk")
             echo "$BADGING" | head -n 6
-            echo "$BADGING" | grep -q "name='ir.ishantia.finora'" || { echo "::error::Unexpected package name in $apk"; exit 1; }
+            echo "$BADGING" | grep -q "name='${EXPECTED_APPLICATION_ID}'" || { echo "::error::Unexpected package name in $apk (expected ${EXPECTED_APPLICATION_ID})"; exit 1; }
             echo "$BADGING" | grep -q "versionCode='${EXPECTED_VERSION_CODE}'" || { echo "::error::Unexpected versionCode in $apk (expected ${EXPECTED_VERSION_CODE})"; exit 1; }
             echo "$BADGING" | grep -q "versionName='${EXPECTED_VERSION_NAME}'" || { echo "::error::Unexpected versionName in $apk (expected ${EXPECTED_VERSION_NAME})"; exit 1; }
           done
@@ -308,6 +346,7 @@ jobs:
           PY
 
       - name: Upload Release APKs to GitHub Release
+        if: github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ steps.pkg.outputs.tag_name }}
@@ -384,6 +423,7 @@ jobs:
           fi
 
       - name: Upload Myket Recommended Universal APK artifact
+        if: github.ref_name == 'main'
         uses: actions/upload-artifact@v7
         with:
           name: Finora-v${{ steps.pkg.outputs.version_name }}-myket-universal-apk
@@ -406,6 +446,9 @@ jobs:
           VERSION_NAME: ${{ steps.pkg.outputs.version_name }}
           VERSION_CODE: ${{ steps.pkg.outputs.version_code }}
           TAG_NAME: ${{ steps.pkg.outputs.tag_name }}
+          APP_FLAVOR: ${{ steps.app_variant.outputs.flavor }}
+          APPLICATION_ID: ${{ steps.pkg.outputs.application_id }}
+          RELEASE_NOTES_VERSION: ${{ steps.pkg.outputs.release_notes_version }}
         run: |
           if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
             echo "::warning::TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID secret is not set. Skipping Telegram upload."
@@ -421,13 +464,20 @@ jobs:
             exit 1
           fi
 
-          RELEASE_URL="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG_NAME}"
-          CAPTION=$(VERSION_NAME="$VERSION_NAME" VERSION_CODE="$VERSION_CODE" RELEASE_URL="$RELEASE_URL" python3 - <<'PY'
+          if [ "$APP_FLAVOR" = "experimental" ]; then
+            RELEASE_URL="https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          else
+            RELEASE_URL="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG_NAME}"
+          fi
+          CAPTION=$(VERSION_NAME="$VERSION_NAME" VERSION_CODE="$VERSION_CODE" RELEASE_URL="$RELEASE_URL" APPLICATION_ID="$APPLICATION_ID" APP_FLAVOR="$APP_FLAVOR" RELEASE_NOTES_VERSION="$RELEASE_NOTES_VERSION" python3 - <<'PY'
           import json, os
 
           version = os.environ.get("VERSION_NAME", "").strip()
           version_code = os.environ.get("VERSION_CODE", "").strip()
           release_url = os.environ.get("RELEASE_URL", "").strip()
+          application_id = os.environ.get("APPLICATION_ID", "ir.ishantia.finora").strip()
+          app_flavor = os.environ.get("APP_FLAVOR", "production").strip()
+          notes_version = os.environ.get("RELEASE_NOTES_VERSION", version).strip()
           catalog_path = "app/src/main/assets/release-notes.json"
 
           entry = None
@@ -435,13 +485,17 @@ jobs:
               with open(catalog_path, "r", encoding="utf-8") as f:
                   data = json.load(f)
               for item in data.get("releases", []):
-                  if str(item.get("version", "")).lstrip("vV") == version.lstrip("vV"):
+                  if str(item.get("version", "")).lstrip("vV") == notes_version.lstrip("vV"):
                       entry = item
                       break
 
+          if app_flavor == "experimental":
+              headline = f"🧪 نسخه آزمایشی فینورا v{version} (بیلد {version_code})"
+          else:
+              headline = f"🚀 نسخه جدید فینورا v{version} (بیلد {version_code})"
           parts = [
-              f"🚀 نسخه جدید فینورا v{version} (بیلد {version_code})",
-              "📦 پکیج: ir.ishantia.finora",
+              headline,
+              f"📦 پکیج: {application_id}",
           ]
           if entry:
               summary = (entry.get("summaryFa") or "").strip()
@@ -478,12 +532,17 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_MESSAGE_ID: ${{ steps.telegram_build_start.outputs.message_id }}
+          APP_FLAVOR: ${{ steps.app_variant.outputs.flavor }}
           JOB_STATUS: ${{ job.status }}
         run: |
           CURRENT_PROGRESS=$(cat "$RUNNER_TEMP/finora-build-progress" 2>/dev/null || echo 0)
           CURRENT_PROGRESS=${CURRENT_PROGRESS:-0}
           if [ "$JOB_STATUS" = "success" ]; then
-            STATUS_TEXT="✅ بیلد و انتشار فینورا با موفقیت انجام شد"
+            if [ "$APP_FLAVOR" = "experimental" ]; then
+              STATUS_TEXT="✅ بیلد آزمایشی فینورا آماده شد"
+            else
+              STATUS_TEXT="✅ بیلد و انتشار فینورا با موفقیت انجام شد"
+            fi
             CURRENT_PROGRESS=100
           elif [ "$JOB_STATUS" = "cancelled" ]; then
             STATUS_TEXT="⏹ اجرای بیلد فینورا لغو شد"
