@@ -25,6 +25,36 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Notify Telegram that a new build started
+        id: telegram_build_start
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          echo "0" > "$RUNNER_TEMP/finora-build-progress"
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "::warning::Telegram progress is disabled because TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is not set."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          VERSION_NAME=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*\"([^\"]+)\".*/\1/' || true)
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          MESSAGE=$(printf '🚀 بیلد جدید فینورا شروع شد\nنسخه: %s\nکامیت: %s\n⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜ 0%%' "${VERSION_NAME:-نامشخص}" "$SHORT_SHA")
+          RESPONSE=$(curl -sS \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=${MESSAGE}" \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" || true)
+          MESSAGE_ID=$(printf '%s' "$RESPONSE" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("result", {}).get("message_id", ""))' 2>/dev/null || true)
+          if [ -z "$MESSAGE_ID" ]; then
+            echo "::warning::Could not create Telegram build progress message; continuing without progress updates."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "message_id=${MESSAGE_ID}" >> "$GITHUB_OUTPUT"
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
@@ -92,7 +122,75 @@ jobs:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle :app:assembleRelease -PenableAbiSplits=true --no-daemon
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_PROGRESS_ENABLED: ${{ steps.telegram_build_start.outputs.enabled }}
+          TELEGRAM_MESSAGE_ID: ${{ steps.telegram_build_start.outputs.message_id }}
+        run: |
+          BUILD_COMMAND=(gradle :app:assembleRelease -PenableAbiSplits=true --no-daemon --console=plain)
+
+          if [ "$TELEGRAM_PROGRESS_ENABLED" != "true" ]; then
+            "${BUILD_COMMAND[@]}"
+            exit 0
+          fi
+
+          TASK_LIST="$RUNNER_TEMP/finora-gradle-dry-run.log"
+          gradle :app:assembleRelease -PenableAbiSplits=true --dry-run --no-daemon --console=plain > "$TASK_LIST" 2>&1
+          TOTAL_TASKS=$(awk '/^> Task / { count++ } END { print count+0 }' "$TASK_LIST")
+          if [ "$TOTAL_TASKS" -lt 1 ]; then
+            cat "$TASK_LIST"
+            echo "::error::Could not determine the Gradle task count for Telegram progress updates."
+            exit 1
+          fi
+          echo "Gradle progress will be calculated from $TOTAL_TASKS scheduled tasks."
+
+          update_telegram_progress() {
+            local percent="$1"
+            local bar
+            local message
+            echo "$percent" > "$RUNNER_TEMP/finora-build-progress"
+            bar=$(python3 - "$percent" <<'PY'
+          import sys
+          percent = max(0, min(100, int(sys.argv[1])))
+          filled = percent // 10
+          print("🟩" * filled + "⬜" * (10 - filled))
+          PY
+          )
+            message=$(printf '🚀 بیلد جدید فینورا شروع شد\nکامیت: %s\n%s %s%%' "${GITHUB_SHA:0:7}" "$bar" "$percent")
+            curl -sS \
+              --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+              --data-urlencode "message_id=${TELEGRAM_MESSAGE_ID}" \
+              --data-urlencode "text=${message}" \
+              "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/editMessageText" > /dev/null || \
+              echo "::warning::Could not update Telegram build progress to ${percent}%."
+          }
+
+          LAST_PROGRESS=0
+          COMPLETED_TASKS=0
+          set +e
+          "${BUILD_COMMAND[@]}" 2>&1 | tee "$RUNNER_TEMP/finora-gradle-build.log" | while IFS= read -r line; do
+            printf '%s\n' "$line"
+            if [[ "$line" == "> Task "* ]]; then
+              COMPLETED_TASKS=$((COMPLETED_TASKS + 1))
+              PERCENT=$((COMPLETED_TASKS * 100 / TOTAL_TASKS))
+              PERCENT=$((PERCENT > 100 ? 100 : PERCENT))
+              MILESTONE=$((PERCENT / 10 * 10))
+              if [ "$MILESTONE" -gt "$LAST_PROGRESS" ]; then
+                LAST_PROGRESS="$MILESTONE"
+                update_telegram_progress "$MILESTONE"
+              fi
+            fi
+          done
+          GRADLE_STATUS=${PIPESTATUS[0]}
+          set -e
+
+          if [ "$GRADLE_STATUS" -ne 0 ]; then
+            exit "$GRADLE_STATUS"
+          fi
+          CURRENT_PROGRESS=$(cat "$RUNNER_TEMP/finora-build-progress" 2>/dev/null || echo 0)
+          if [ "$CURRENT_PROGRESS" -lt 100 ]; then
+            update_telegram_progress 100
+          fi
 
       - name: Package versioned Release APKs
         id: pkg
@@ -358,3 +456,37 @@ jobs:
             exit 1
           fi
           echo "Release APK sent to Telegram successfully: $APK_OUT"
+
+      - name: Finalize Telegram build progress message
+        if: always() && steps.telegram_build_start.outputs.enabled == 'true'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_MESSAGE_ID: ${{ steps.telegram_build_start.outputs.message_id }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          CURRENT_PROGRESS=$(cat "$RUNNER_TEMP/finora-build-progress" 2>/dev/null || echo 0)
+          CURRENT_PROGRESS=${CURRENT_PROGRESS:-0}
+          if [ "$JOB_STATUS" = "success" ]; then
+            STATUS_TEXT="✅ بیلد و انتشار فینورا با موفقیت انجام شد"
+            CURRENT_PROGRESS=100
+          elif [ "$JOB_STATUS" = "cancelled" ]; then
+            STATUS_TEXT="⏹ اجرای بیلد فینورا لغو شد"
+          else
+            STATUS_TEXT="❌ بیلد یا انتشار فینورا با خطا متوقف شد"
+          fi
+
+          BAR=$(python3 - "$CURRENT_PROGRESS" <<'PY'
+          import sys
+          percent = max(0, min(100, int(sys.argv[1])))
+          filled = percent // 10
+          print("🟩" * filled + "⬜" * (10 - filled))
+          PY
+          )
+          MESSAGE=$(printf '🚀 بیلد جدید فینورا\n%s\n%s %s%%' "$STATUS_TEXT" "$BAR" "$CURRENT_PROGRESS")
+          curl -sS \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "message_id=${TELEGRAM_MESSAGE_ID}" \
+            --data-urlencode "text=${MESSAGE}" \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/editMessageText" > /dev/null || \
+            echo "::warning::Could not finalize the Telegram build progress message."
