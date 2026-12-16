@@ -48,9 +48,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
@@ -106,6 +103,7 @@ import com.example.model.CurrencyUnit
 import com.example.model.FinanceAccount
 import com.example.model.FinanceTransaction
 import com.example.model.TransactionType
+import com.example.navigation.FinoraBottomNavBar
 import com.example.navigation.FinoraNavHost
 import com.example.navigation.FinoraRoutes
 import com.example.navigation.MainTab
@@ -816,47 +814,10 @@ private fun FinoraMainApp(
                     enter = fadeIn(tween(220)) + expandVertically(tween(240, easing = FastOutSlowInEasing)),
                     exit = fadeOut(tween(180)) + shrinkVertically(tween(200, easing = FastOutSlowInEasing))
                 ) {
-                    NavigationBar(
-                        modifier = Modifier
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                            .clip(RoundedCornerShape(28.dp))
-                            .border(
-                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                RoundedCornerShape(28.dp)
-                            ),
-                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                        tonalElevation = 8.dp
-                    ) {
-                        MainTab.entries.forEach { tab ->
-                            val selected = currentRoute == tab.route
-                            val tabLabel = tab.localizedLabel(strings)
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { navController.navigateToFinoraTab(tab.route) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tabLabel
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = tabLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                    )
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.86f),
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                ),
-                                modifier = Modifier.testTag(tab.testTag)
-                            )
-                        }
-                    }
+                    FinoraBottomNavBar(
+                        selectedRoute = currentRoute,
+                        onTabSelected = { tab -> navController.navigateToFinoraTab(tab.route) }
+                    )
                 }
             },
             floatingActionButton = {
