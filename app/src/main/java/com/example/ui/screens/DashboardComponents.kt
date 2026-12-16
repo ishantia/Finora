@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,28 +29,40 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.ReportProblem
+import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -63,10 +76,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.SavingsGoal
 import com.example.model.AccountWithBalance
 import com.example.model.BudgetAlertItem
 import com.example.model.BudgetAlertSeverity
@@ -74,10 +89,15 @@ import com.example.model.CategoryCatalog
 import com.example.model.CurrencyUnit
 import com.example.model.FinanceAccount
 import com.example.model.FinanceTransaction
+import com.example.model.OverallBudgetStatus
 import com.example.model.TransactionType
+import com.example.ui.components.DeleteConfirmationDialog
 import com.example.ui.components.FinoraEmptyState
 import com.example.ui.components.FinoraMonthSelector
 import com.example.ui.components.FinoraPrimaryButton
+import com.example.ui.components.FinoraSecondaryButton
+import com.example.ui.components.FinoraStatusBadge
+import com.example.ui.components.FinoraStatusTone
 import com.example.ui.components.parseHexColor
 import com.example.ui.theme.FinoraSpacing
 import com.example.ui.theme.FinoraTheme
@@ -86,12 +106,14 @@ import com.example.ui.theme.blendOpaque
 import com.example.util.AppLanguage
 import com.example.util.LocalAppLanguage
 import com.example.util.LocalAppStrings
+import com.example.util.LocalHideBalances
 import com.example.util.PersianCalendarUtils
 import com.example.util.formatLocalizedAmount
 import com.example.util.formatLocalizedDigits
 import com.example.util.localizedName
 import com.example.util.localizedLabel
 import com.example.viewmodel.FinanceUiState
+import kotlin.math.abs
 
 // =========================================================================
 // Dashboard components — Apple Wallet-first overview building blocks.
@@ -1058,5 +1080,1121 @@ private fun DashboardTransactionRow(
             maxLines = 1,
             softWrap = false
         )
+    }
+}
+
+// ---- Monthly overall budget card ---------------------------------------
+
+@Composable
+internal fun DashboardOverallBudgetCard(
+    status: OverallBudgetStatus,
+    warningThresholdPercent: Int,
+    currency: CurrencyUnit,
+    yearMonth: String,
+    onEditClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val financeColors = LocalFinanceColors.current
+    val surfaces = FinoraTheme.surfaces
+    val shapes = FinoraTheme.shapes
+    val styles = FinoraTheme.textStyles
+    val scheme = MaterialTheme.colorScheme
+    val language = LocalAppLanguage.current
+    val hideBalances = LocalHideBalances.current
+    val isEn = language == AppLanguage.EN
+    val monthTitle = PersianCalendarUtils.formatYearMonthTitle(yearMonth)
+    val budget = status.budget
+
+    if (budget == null) {
+        Surface(
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag("overall_budget_empty_card"),
+            shape = shapes.card,
+            color = surfaces.card,
+            contentColor = scheme.onSurface,
+            border = BorderStroke(1.dp, surfaces.hairline),
+            tonalElevation = 0.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(FinoraSpacing.x4),
+                verticalArrangement = Arrangement.spacedBy(FinoraSpacing.x3)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x3)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(shapes.compact)
+                            .background(
+                                blendOpaque(
+                                    over = scheme.primary,
+                                    under = surfaces.card,
+                                    fraction = if (surfaces.isDark) 0.24f else 0.10f
+                                )
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.TrackChanges,
+                            contentDescription = null,
+                            tint = scheme.primary,
+                            modifier = Modifier.size(FinoraSpacing.iconSize)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.overall_budget_title),
+                            style = styles.headline,
+                            color = scheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (isEn) {
+                                "Set a monthly spending cap for $monthTitle and get alerted before you reach it."
+                            } else {
+                                "برای هزینه‌های $monthTitle سقف تعیین کنید تا هنگام نزدیک شدن به آن هشدار بگیرید."
+                            },
+                            style = styles.footnote,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                FinoraSecondaryButton(
+                    text = stringResource(R.string.set_overall_budget),
+                    onClick = onEditClick,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("set_overall_budget_button"),
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Flag,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                )
+            }
+        }
+        return
+    }
+
+    val statusColor = when (status.severity) {
+        BudgetAlertSeverity.EXCEEDED -> financeColors.expense
+        BudgetAlertSeverity.WARNING -> financeColors.warning
+        BudgetAlertSeverity.SAFE -> financeColors.income
+    }
+    val statusTone = when (status.severity) {
+        BudgetAlertSeverity.EXCEEDED -> FinoraStatusTone.NEGATIVE
+        BudgetAlertSeverity.WARNING -> FinoraStatusTone.WARNING
+        BudgetAlertSeverity.SAFE -> FinoraStatusTone.POSITIVE
+    }
+    val statusText = when (status.severity) {
+        BudgetAlertSeverity.EXCEEDED -> if (isEn) "Over cap" else "عبور از سقف"
+        BudgetAlertSeverity.WARNING -> if (isEn) "Near cap" else "نزدیک سقف"
+        BudgetAlertSeverity.SAFE -> if (isEn) "Within budget" else "در محدوده مجاز"
+    }
+    val pctSym = if (isEn) "%" else "٪"
+    val pctText = formatLocalizedDigits(status.percentUsed.toString(), language) + pctSym
+    val thresholdText = formatLocalizedDigits(warningThresholdPercent.toString(), language) + pctSym
+    val remainingDaysText = formatLocalizedDigits(status.remainingDays.toString(), language)
+    val spentText = formatLocalizedAmount(status.spentAmount, currency, language, masked = hideBalances)
+    val limitText = formatLocalizedAmount(budget.limitAmount, currency, language, masked = hideBalances)
+    val remainingText = formatLocalizedAmount(status.remainingAmount, currency, language, masked = hideBalances)
+    val overText = formatLocalizedAmount(abs(status.remainingAmount), currency, language, masked = hideBalances)
+    val dailyText = formatLocalizedAmount(status.dailySafeAllowance, currency, language, masked = hideBalances)
+    val rimColor = if (status.severity == BudgetAlertSeverity.SAFE) {
+        surfaces.hairline
+    } else {
+        blendOpaque(over = statusColor, under = surfaces.card, fraction = 0.55f)
+    }
+    val iconContainer = blendOpaque(
+        over = statusColor,
+        under = surfaces.card,
+        fraction = if (surfaces.isDark) 0.24f else 0.12f
+    )
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shapes.card)
+            .clickable(role = Role.Button, onClick = onEditClick)
+            .testTag("overall_budget_goal_card"),
+        shape = shapes.card,
+        color = surfaces.card,
+        contentColor = scheme.onSurface,
+        border = BorderStroke(1.dp, rimColor),
+        tonalElevation = 0.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(FinoraSpacing.x4),
+            verticalArrangement = Arrangement.spacedBy(FinoraSpacing.x3)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x3)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(shapes.compact)
+                        .background(iconContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.TrackChanges,
+                        contentDescription = null,
+                        tint = statusColor,
+                        modifier = Modifier.size(FinoraSpacing.iconSize)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.overall_budget_title),
+                        style = styles.headline,
+                        color = scheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = statusText,
+                        style = styles.caption.copy(fontWeight = FontWeight.SemiBold),
+                        color = statusColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(
+                    onClick = onEditClick,
+                    modifier = Modifier
+                        .size(FinoraSpacing.touchTarget)
+                        .testTag("edit_overall_budget_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = stringResource(R.string.edit_overall_budget),
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(FinoraSpacing.iconSize)
+                    )
+                }
+            }
+
+            DashboardBudgetThresholdBar(
+                progressRatio = status.progressRatio,
+                thresholdRatio = warningThresholdPercent / 100f,
+                progressColor = statusColor,
+                trackColor = surfaces.grouped,
+                markerColor = blendOpaque(
+                    over = scheme.onSurfaceVariant,
+                    under = surfaces.card,
+                    fraction = 0.70f
+                )
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x2)
+            ) {
+                FinoraStatusBadge(text = pctText, tone = statusTone)
+                Text(
+                    text = if (isEn) "Alert at $thresholdText" else "آستانه هشدار $thresholdText",
+                    style = styles.caption,
+                    color = scheme.onSurfaceVariant,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x4)
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = if (isEn) "Spent" else "خرج‌شده",
+                        style = styles.caption,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = spentText,
+                        style = styles.subhead.copy(fontWeight = FontWeight.SemiBold),
+                        color = scheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = if (isEn) "Monthly cap" else "سقف کل",
+                        style = styles.caption,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = limitText,
+                        style = styles.subhead.copy(fontWeight = FontWeight.SemiBold),
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = shapes.control,
+                color = surfaces.grouped,
+                contentColor = scheme.onSurface,
+                tonalElevation = 0.dp
+            ) {
+                if (status.remainingAmount >= 0L) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = FinoraSpacing.x3, vertical = FinoraSpacing.x3),
+                        horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x3),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isEn) "Remaining" else "باقی‌مانده تا سقف",
+                                style = styles.caption,
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = remainingText,
+                                style = styles.subhead.copy(fontWeight = FontWeight.Bold),
+                                color = statusColor,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.End
+                        ) {
+                            Text(
+                                text = if (isEn) {
+                                    "Daily safe spend ($remainingDaysText days)"
+                                } else {
+                                    "سقف خرج روزانه ($remainingDaysText روز)"
+                                },
+                                style = styles.caption,
+                                color = scheme.onSurfaceVariant,
+                                textAlign = TextAlign.End,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = dailyText,
+                                style = styles.subhead.copy(fontWeight = FontWeight.Bold),
+                                color = scheme.onSurface,
+                                textAlign = TextAlign.End,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = FinoraSpacing.x3, vertical = FinoraSpacing.x3),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x2)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ReportProblem,
+                            contentDescription = null,
+                            tint = financeColors.expense,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = if (isEn) "Over monthly cap" else "اضافه‌خرج نسبت به سقف ماه",
+                            style = styles.caption.copy(fontWeight = FontWeight.SemiBold),
+                            color = financeColors.expense,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = overText,
+                            style = styles.subhead.copy(fontWeight = FontWeight.Bold),
+                            color = financeColors.expense,
+                            textAlign = TextAlign.End,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardBudgetThresholdBar(
+    progressRatio: Float,
+    thresholdRatio: Float,
+    progressColor: Color,
+    trackColor: Color,
+    markerColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val clampedProgress = progressRatio.coerceIn(0f, 1f)
+    val clampedThreshold = thresholdRatio.coerceIn(0.5f, 0.95f)
+
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(14.dp)
+    ) {
+        val barHeight = 10.dp.toPx()
+        val barTop = (size.height - barHeight) / 2f
+        val cornerRadius = CornerRadius(barHeight / 2f, barHeight / 2f)
+
+        drawRoundRect(
+            color = trackColor,
+            topLeft = Offset(0f, barTop),
+            size = Size(size.width, barHeight),
+            cornerRadius = cornerRadius
+        )
+
+        val fillWidth = size.width * clampedProgress
+        if (fillWidth > 0f) {
+            val fillLeft = if (layoutDirection == LayoutDirection.Rtl) {
+                size.width - fillWidth
+            } else {
+                0f
+            }
+            drawRoundRect(
+                color = progressColor,
+                topLeft = Offset(fillLeft, barTop),
+                size = Size(fillWidth, barHeight),
+                cornerRadius = cornerRadius
+            )
+        }
+
+        val markerX = if (layoutDirection == LayoutDirection.Rtl) {
+            size.width * (1f - clampedThreshold)
+        } else {
+            size.width * clampedThreshold
+        }
+        val markerWidth = 2.5.dp.toPx()
+        drawRoundRect(
+            color = markerColor,
+            topLeft = Offset(markerX - markerWidth / 2f, 0f),
+            size = Size(markerWidth, size.height),
+            cornerRadius = CornerRadius(markerWidth / 2f, markerWidth / 2f)
+        )
+    }
+}
+
+// ---- Savings goals card -------------------------------------------------
+
+@Composable
+internal fun DashboardSavingsGoalsSection(
+    goals: List<SavingsGoal>,
+    currency: CurrencyUnit,
+    onAddGoal: () -> Unit,
+    onContributeGoal: (SavingsGoal) -> Unit,
+    onDeleteGoal: (SavingsGoal) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val language = LocalAppLanguage.current
+    val isEn = language == AppLanguage.EN
+    val hideBalances = LocalHideBalances.current
+    val surfaces = FinoraTheme.surfaces
+    val shapes = FinoraTheme.shapes
+    val styles = FinoraTheme.textStyles
+    val scheme = MaterialTheme.colorScheme
+    var pendingDeleteGoal by remember { mutableStateOf<SavingsGoal?>(null) }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("savings_goals_section_card"),
+        shape = shapes.card,
+        color = surfaces.card,
+        contentColor = scheme.onSurface,
+        border = BorderStroke(1.dp, surfaces.hairline),
+        tonalElevation = 0.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(FinoraSpacing.x4),
+            verticalArrangement = Arrangement.spacedBy(FinoraSpacing.x3)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x2)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(shapes.compact)
+                        .background(
+                            blendOpaque(
+                                over = scheme.primary,
+                                under = surfaces.card,
+                                fraction = if (surfaces.isDark) 0.24f else 0.10f
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Savings,
+                        contentDescription = null,
+                        tint = scheme.primary,
+                        modifier = Modifier.size(FinoraSpacing.iconSize)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isEn) "Savings Goals" else "اهداف پس‌انداز",
+                        style = styles.headline,
+                        color = scheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (goals.isNotEmpty()) {
+                        Text(
+                            text = if (isEn) {
+                                val unit = if (goals.size == 1) "goal" else "goals"
+                                "${formatLocalizedDigits(goals.size.toString(), language)} active $unit"
+                            } else {
+                                "${formatLocalizedDigits(goals.size.toString(), language)} هدف فعال"
+                            },
+                            style = styles.caption,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Surface(
+                    modifier = Modifier
+                        .heightIn(min = FinoraSpacing.touchTarget)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = onAddGoal)
+                        .testTag("add_savings_goal_button"),
+                    shape = CircleShape,
+                    color = surfaces.grouped,
+                    contentColor = scheme.onSurface,
+                    tonalElevation = 0.dp
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = FinoraSpacing.touchTarget)
+                            .padding(horizontal = FinoraSpacing.x3),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = null,
+                            tint = scheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (isEn) "New Goal" else "هدف جدید",
+                            style = styles.subhead.copy(fontWeight = FontWeight.SemiBold),
+                            color = scheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+
+            if (goals.isEmpty()) {
+                SavingsGoalsEmptyBlock(isEn = isEn)
+            } else {
+                goals.forEachIndexed { index, goal ->
+                    SavingsGoalRow(
+                        goal = goal,
+                        currency = currency,
+                        language = language,
+                        hideBalances = hideBalances,
+                        onClick = { onContributeGoal(goal) },
+                        onDeleteClick = { pendingDeleteGoal = goal }
+                    )
+                    if (index < goals.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 48.dp),
+                            thickness = FinoraSpacing.hairline,
+                            color = surfaces.hairline
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    pendingDeleteGoal?.let { target ->
+        DeleteConfirmationDialog(
+            title = if (isEn) "Delete Savings Goal" else "حذف هدف پس‌انداز",
+            message = if (isEn) {
+                "Are you sure you want to delete \"${target.title}\"? This cannot be undone."
+            } else {
+                "آیا از حذف هدف پس‌انداز «${target.title}» مطمئن هستید؟ این عمل قابل بازگشت نیست."
+            },
+            onConfirm = {
+                pendingDeleteGoal = null
+                onDeleteGoal(target)
+            },
+            onDismiss = { pendingDeleteGoal = null }
+        )
+    }
+}
+
+@Composable
+private fun SavingsGoalsEmptyBlock(isEn: Boolean) {
+    val surfaces = FinoraTheme.surfaces
+    val shapes = FinoraTheme.shapes
+    val styles = FinoraTheme.textStyles
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shapes.control)
+            .background(surfaces.grouped)
+            .padding(FinoraSpacing.x3),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x3)
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Flag,
+            contentDescription = null,
+            tint = scheme.onSurfaceVariant,
+            modifier = Modifier.size(FinoraSpacing.iconSize)
+        )
+        Text(
+            text = if (isEn) {
+                "Set targets like an Emergency Fund, Travel, or New Laptop and track every deposit toward them."
+            } else {
+                "اهداف مالی خود (مثل صندوق اضطراری، سفر یا خرید جدید) را ثبت کنید و پیشرفت پس‌اندازتان را ببینید."
+            },
+            style = styles.footnote,
+            color = scheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun SavingsGoalRow(
+    goal: SavingsGoal,
+    currency: CurrencyUnit,
+    language: AppLanguage,
+    hideBalances: Boolean,
+    onClick: () -> Unit,
+    onDeleteClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val surfaces = FinoraTheme.surfaces
+    val shapes = FinoraTheme.shapes
+    val styles = FinoraTheme.textStyles
+    val scheme = MaterialTheme.colorScheme
+    val isEn = language == AppLanguage.EN
+    val accent = parseHexColor(goal.colorHex, scheme.primary)
+    val accentContainer = blendOpaque(
+        over = accent,
+        under = surfaces.card,
+        fraction = if (surfaces.isDark) 0.24f else 0.12f
+    )
+    val trackColor = blendOpaque(
+        over = scheme.onSurfaceVariant,
+        under = surfaces.card,
+        fraction = if (surfaces.isDark) 0.18f else 0.10f
+    )
+    val pctText = formatLocalizedDigits(goal.percentComplete.toString(), language) +
+        if (isEn) "%" else "٪"
+    val savedText = formatLocalizedAmount(goal.savedAmount, currency, language, masked = hideBalances)
+    val targetText = formatLocalizedAmount(goal.targetAmount, currency, language, masked = hideBalances)
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shapes.control)
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag("savings_goal_item_${goal.id}")
+            .padding(vertical = FinoraSpacing.x2),
+        verticalArrangement = Arrangement.spacedBy(FinoraSpacing.x2)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x3)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(shapes.compact)
+                    .background(accentContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Flag,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = goal.title,
+                        style = styles.rowTitle.copy(fontWeight = FontWeight.SemiBold),
+                        color = scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = accentContainer,
+                        contentColor = scheme.onSurface,
+                        tonalElevation = 0.dp
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = FinoraSpacing.x2, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(accent)
+                            )
+                            Text(
+                                text = pctText,
+                                style = styles.caption.copy(fontWeight = FontWeight.Bold),
+                                color = scheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+                if (goal.targetDateLabel.isNotBlank()) {
+                    Text(
+                        text = goal.targetDateLabel,
+                        style = styles.caption,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            IconButton(
+                onClick = onDeleteClick,
+                modifier = Modifier
+                    .size(FinoraSpacing.touchTarget)
+                    .testTag("delete_savings_goal_${goal.id}")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.DeleteOutline,
+                    contentDescription = if (isEn) "Delete goal" else "حذف هدف",
+                    tint = scheme.onSurfaceVariant,
+                    modifier = Modifier.size(FinoraSpacing.iconSize)
+                )
+            }
+        }
+        LinearProgressIndicator(
+            progress = { goal.progressRatio },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(7.dp)
+                .clip(CircleShape),
+            color = accent,
+            trackColor = trackColor
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 48.dp),
+            horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x2),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "$savedText / $targetText",
+                style = styles.caption,
+                color = scheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = if (isEn) "+ Deposit" else "+ واریز به هدف",
+                style = styles.caption.copy(fontWeight = FontWeight.Bold),
+                color = scheme.primary,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+// ---- Recurring bills card -----------------------------------------------
+
+@Composable
+internal fun DashboardRecurringBillsCard(
+    allTransactions: List<FinanceTransaction>,
+    currency: CurrencyUnit,
+    onTransactionClick: (FinanceTransaction) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val language = LocalAppLanguage.current
+    val isEn = language == AppLanguage.EN
+    val hideBalances = LocalHideBalances.current
+    val financeColors = LocalFinanceColors.current
+    val surfaces = FinoraTheme.surfaces
+    val shapes = FinoraTheme.shapes
+    val styles = FinoraTheme.textStyles
+    val scheme = MaterialTheme.colorScheme
+    val recurringExpenses = remember(allTransactions) {
+        allTransactions
+            .filter { it.recurring && it.parsedType() == TransactionType.EXPENSE }
+            .distinctBy { "${it.title.trim().lowercase()}_${it.categoryId}_${it.amount}" }
+    }
+    if (recurringExpenses.isEmpty()) return
+    val totalRecurring = recurringExpenses.sumOf { it.amount }
+    val totalText = formatLocalizedAmount(totalRecurring, currency, language, masked = hideBalances)
+    val countText = formatLocalizedDigits(recurringExpenses.size.toString(), language)
+    val accent = scheme.tertiary
+    val accentContainer = blendOpaque(
+        over = accent,
+        under = surfaces.card,
+        fraction = if (surfaces.isDark) 0.24f else 0.12f
+    )
+    val visibleItems = recurringExpenses.take(4)
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("recurring_bills_summary_card"),
+        shape = shapes.card,
+        color = surfaces.card,
+        contentColor = scheme.onSurface,
+        border = BorderStroke(1.dp, surfaces.hairline),
+        tonalElevation = 0.dp
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = FinoraSpacing.x4,
+                        end = FinoraSpacing.x4,
+                        top = FinoraSpacing.x4,
+                        bottom = FinoraSpacing.x2
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x3)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(shapes.compact)
+                        .background(accentContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Repeat,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(FinoraSpacing.iconSize)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isEn) "Recurring Bills & Subscriptions" else "قبض‌ها و اشتراک‌های دوره‌ای",
+                        style = styles.headline,
+                        color = scheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (isEn) {
+                            val unit = if (recurringExpenses.size == 1) "commitment" else "commitments"
+                            "$countText active monthly $unit"
+                        } else {
+                            "$countText پرداخت تکرارشونده ثبت‌شده"
+                        },
+                        style = styles.caption,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = FinoraSpacing.x4,
+                        end = FinoraSpacing.x4,
+                        bottom = FinoraSpacing.x3
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x2)
+            ) {
+                Text(
+                    text = if (isEn) "Monthly total" else "جمع ماهانه",
+                    style = styles.caption,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = totalText,
+                    style = styles.subhead.copy(fontWeight = FontWeight.Bold),
+                    color = financeColors.expense,
+                    textAlign = TextAlign.End,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            visibleItems.forEachIndexed { index, tx ->
+                RecurringBillRow(
+                    transaction = tx,
+                    currency = currency,
+                    language = language,
+                    hideBalances = hideBalances,
+                    onClick = { onTransactionClick(tx) },
+                    showDivider = index < visibleItems.lastIndex
+                )
+            }
+            Spacer(modifier = Modifier.height(FinoraSpacing.x1))
+        }
+    }
+}
+
+@Composable
+private fun RecurringBillRow(
+    transaction: FinanceTransaction,
+    currency: CurrencyUnit,
+    language: AppLanguage,
+    hideBalances: Boolean,
+    onClick: () -> Unit,
+    showDivider: Boolean
+) {
+    val surfaces = FinoraTheme.surfaces
+    val shapes = FinoraTheme.shapes
+    val styles = FinoraTheme.textStyles
+    val scheme = MaterialTheme.colorScheme
+    val financeColors = LocalFinanceColors.current
+    val category = CategoryCatalog.byId(transaction.categoryId)
+    val iconContainer = blendOpaque(
+        over = category.color,
+        under = surfaces.card,
+        fraction = if (surfaces.isDark) 0.22f else 0.12f
+    )
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClick = onClick)
+                .testTag("recurring_bill_item_${transaction.id}")
+                .heightIn(min = 56.dp)
+                .padding(horizontal = FinoraSpacing.x4, vertical = FinoraSpacing.x2),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x3)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(shapes.compact)
+                    .background(iconContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = category.icon,
+                    contentDescription = null,
+                    tint = category.color,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = transaction.title,
+                    style = styles.subhead.copy(fontWeight = FontWeight.SemiBold),
+                    color = scheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = category.localizedName(language),
+                    style = styles.caption,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                text = formatLocalizedAmount(
+                    amount = transaction.amount,
+                    currency = currency,
+                    language = language,
+                    masked = hideBalances
+                ),
+                style = styles.subhead.copy(fontWeight = FontWeight.Bold),
+                color = financeColors.expense,
+                textAlign = TextAlign.End,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 60.dp, end = FinoraSpacing.x4),
+                thickness = FinoraSpacing.hairline,
+                color = surfaces.hairline
+            )
+        }
+    }
+}
+
+// ---- Smart financial tools ---------------------------------------------
+
+@Composable
+internal fun DashboardFinancialToolsSection(
+    activeDebtsCount: Int,
+    portfolioTotalValue: Long,
+    currency: CurrencyUnit,
+    hideBalances: Boolean,
+    onOpenTool: (FinancialToolTab) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val language = LocalAppLanguage.current
+    val isEn = language == AppLanguage.EN
+    val surfaces = FinoraTheme.surfaces
+    val shapes = FinoraTheme.shapes
+    val styles = FinoraTheme.textStyles
+    val scheme = MaterialTheme.colorScheme
+    val iconContainer = blendOpaque(
+        over = scheme.primary,
+        under = surfaces.card,
+        fraction = if (surfaces.isDark) 0.24f else 0.10f
+    )
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(FinoraSpacing.x2)
+    ) {
+        DashboardSectionHeader(
+            title = if (isEn) "Smart Financial Tools" else "ابزارهای پیشرفته مالی"
+        )
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x3)
+        ) {
+            items(FinancialToolTab.entries, key = { it.key }) { tab ->
+                val subtitle = when (tab) {
+                    FinancialToolTab.DEBTS -> if (activeDebtsCount > 0) {
+                        val c = formatLocalizedDigits(activeDebtsCount.toString(), language)
+                        if (isEn) "$c active" else "$c مورد فعال"
+                    } else {
+                        if (isEn) "Loans & checks" else "قسط، چک، بدهی"
+                    }
+                    FinancialToolTab.ASSETS -> if (portfolioTotalValue > 0L) {
+                        if (hideBalances) "••••" else formatLocalizedAmount(portfolioTotalValue, currency, language)
+                    } else {
+                        if (isEn) "Gold, FX, crypto" else "طلا، سکه، ارز"
+                    }
+                    FinancialToolTab.RECURRING -> if (isEn) "Auto monthly" else "ثبت خودکار ماهانه"
+                    FinancialToolTab.SPLIT_BILL -> if (isEn) "Group trips" else "حساب دُنگ گروهی"
+                    FinancialToolTab.CATEGORIES -> if (isEn) "Custom icons" else "دسته و آیکون دلخواه"
+                }
+
+                Surface(
+                    shape = shapes.control,
+                    color = surfaces.card,
+                    contentColor = scheme.onSurface,
+                    border = BorderStroke(1.dp, surfaces.hairline),
+                    tonalElevation = 0.dp,
+                    modifier = Modifier
+                        .width(148.dp)
+                        .clip(shapes.control)
+                        .clickable(role = Role.Button, onClick = { onOpenTool(tab) })
+                        .testTag("dashboard_tool_card_${tab.key}")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 112.dp)
+                            .padding(FinoraSpacing.x3),
+                        verticalArrangement = Arrangement.spacedBy(FinoraSpacing.x2)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(shapes.compact)
+                                .background(iconContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = null,
+                                tint = scheme.primary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = if (isEn) tab.labelEn else tab.labelFa,
+                                style = styles.subhead.copy(fontWeight = FontWeight.SemiBold),
+                                color = scheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = subtitle,
+                                style = styles.caption,
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
