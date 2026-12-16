@@ -270,6 +270,7 @@ class MainActivity : ComponentActivity() {
                                 onDismiss = { showSetupPinDialog = false }
                             )
                         }
+                        }
                     }
                 }
             }
