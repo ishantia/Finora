@@ -122,7 +122,11 @@ jobs:
             fi
           fi
           if [ ! -f app/google-services.json ]; then
-            echo "::warning::app/google-services.json not found! Creating empty fallback for compilation only."
+            if [ "$GITHUB_REF_NAME" = "experimental" ]; then
+              echo "::notice::Using an isolated beta build without production Firebase services."
+            else
+              echo "::warning::app/google-services.json not found! Creating empty fallback for compilation only."
+            fi
             cat > app/src/main/res/values/ci_google_services_fallback.xml <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
@@ -131,15 +135,59 @@ jobs:
           EOF
           fi
 
-      - name: Set up Gradle 9.3.1
+      - name: Set up Gradle 9.7.0
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: 9.3.1
+          gradle-version: 9.7.0
 
       - name: Run JVM & Robolectric unit tests
+        id: unit_tests
         env:
           APP_FLAVOR_TITLE: ${{ steps.app_variant.outputs.flavor_title }}
-        run: gradle ":app:test${APP_FLAVOR_TITLE}DebugUnitTest" --no-daemon
+        run: |
+          set +e
+          gradle ":app:test${APP_FLAVOR_TITLE}DebugUnitTest" --no-daemon
+          TEST_STATUS=$?
+          set -e
+          if [ "$TEST_STATUS" -eq 0 ]; then
+            exit 0
+          fi
+
+          python3 - "$APP_FLAVOR_TITLE" <<'PY'
+          import glob
+          import sys
+          import xml.etree.ElementTree as ET
+
+          flavor = sys.argv[1]
+          reports = glob.glob(f"app/build/test-results/test{flavor}DebugUnitTest/*.xml")
+          failures = 0
+          for report in reports:
+              root = ET.parse(report).getroot()
+              for case in root.iter("testcase"):
+                  result = next((node for node in case if node.tag in ("failure", "error")), None)
+                  if result is None:
+                      continue
+                  failures += 1
+                  test_name = f"{case.attrib.get('classname', '')}.{case.attrib.get('name', 'unknown')}"
+                  detail = result.attrib.get("message") or (result.text or "").strip().splitlines()[0:1]
+                  if isinstance(detail, list):
+                      detail = detail[0] if detail else "Test failed without a message"
+                  message = f"{test_name}: {detail}"[:900]
+                  message = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  print(f"::error title=JUnit failure::{message}")
+          if failures == 0:
+              print("::error title=JUnit failure::Gradle tests failed before producing individual JUnit failure records.")
+          PY
+          exit "$TEST_STATUS"
+
+      - name: Upload JVM & Robolectric test reports
+        if: always() && steps.unit_tests.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: Finora-${{ steps.app_variant.outputs.flavor }}-unit-test-reports
+          path: app/build/test-results/**/*.xml
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Build Signed Release ABI-Split & Universal APKs
         env:
