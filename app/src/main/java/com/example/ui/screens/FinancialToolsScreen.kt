@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Receipt
@@ -24,7 +24,6 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.CustomCategorySpec
 import com.example.data.DebtRecord
@@ -46,6 +44,7 @@ import com.example.data.RecurringSchedule
 import com.example.data.SplitTransfer
 import com.example.model.CurrencyUnit
 import com.example.model.FinanceAccount
+import com.example.navigation.FinoraBackButton
 import com.example.ui.components.AssetsPortfolioSection
 import com.example.ui.components.CustomCategoriesSection
 import com.example.ui.components.CustomCategoryEditorSheet
@@ -56,7 +55,9 @@ import com.example.ui.components.PortfolioAssetEditorSheet
 import com.example.ui.components.RecurringScheduleEditorSheet
 import com.example.ui.components.RecurringSchedulesSection
 import com.example.ui.components.SplitBillCalculatorSection
+import com.example.ui.components.FinoraScreenHeader
 import com.example.ui.components.UpdateAssetPriceDialog
+import com.example.ui.theme.FinoraTheme
 import com.example.util.AppLanguage
 import com.example.util.LocalAppLanguage
 
@@ -124,79 +125,64 @@ fun FinancialToolsScreen(
 
     var showCategoryEditor by remember { mutableStateOf(false) }
 
+    val headerSurfaces = FinoraTheme.surfaces
     Box(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .background(headerSurfaces.page),
         contentAlignment = Alignment.TopCenter
     ) {
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 720.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 100.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .widthIn(max = 752.dp)
         ) {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    IconButton(
+            FinoraScreenHeader(
+                title = if (isEn) "Financial Tools" else "ابزارهای پیشرفته مالی",
+                subtitle = if (isEn) activeTab.labelEn else activeTab.labelFa,
+                navigationIcon = {
+                    FinoraBackButton(
                         onClick = onBack,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("tools_back_button")
+                        contentDescription = if (isEn) "Back" else "بازگشت",
+                        modifier = Modifier.testTag("tools_back_button")
+                    )
+                }
+            )
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 100.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = if (isEn) "Back" else "بازگشت"
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isEn) "Financial Tools" else "ابزارهای پیشرفته مالی",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = if (isEn) activeTab.labelEn else activeTab.labelFa,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            item {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    items(FinancialToolTab.entries, key = { it.key }) { tab ->
-                        FilterChip(
-                            selected = activeTab == tab,
-                            onClick = { activeTab = tab },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = if (isEn) tab.labelEn else tab.labelFa,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            },
-                            modifier = Modifier.testTag("tool_tab_${tab.key}")
-                        )
+                        items(FinancialToolTab.entries, key = { it.key }) { tab ->
+                            FilterChip(
+                                selected = activeTab == tab,
+                                onClick = { activeTab = tab },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = if (isEn) tab.labelEn else tab.labelFa,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                },
+                                modifier = Modifier.testTag("tool_tab_${tab.key}")
+                            )
+                        }
                     }
                 }
-            }
 
             item {
                 when (activeTab) {
@@ -271,7 +257,8 @@ fun FinancialToolsScreen(
                 }
             }
 
-            item { Spacer(modifier = Modifier.height(8.dp)) }
+                item { Spacer(modifier = Modifier.height(8.dp)) }
+            }
         }
     }
 

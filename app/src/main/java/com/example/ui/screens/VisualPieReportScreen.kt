@@ -23,12 +23,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DonutLarge
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -53,12 +51,19 @@ import com.example.model.CategoryBreakdownItem
 import com.example.model.CurrencyUnit
 import com.example.model.FinanceTransaction
 import com.example.model.TransactionType
+import com.example.navigation.FinoraBackButton
+import com.example.navigation.FinoraHeaderIconButton
 import com.example.ui.components.EmptyLedgerCard
+import com.example.ui.components.FinoraScreenHeader
 import com.example.ui.components.InteractiveExpensePieChart
 import com.example.ui.components.JalaliMonthSelector
 import com.example.ui.components.PieChartDisplayMode
 import com.example.ui.components.TransactionItemRow
+import com.example.ui.theme.FinoraTheme
 import com.example.ui.theme.LocalFinanceColors
+import com.example.util.AppLanguage
+import com.example.util.LocalAppLanguage
+import com.example.util.LocalAppStrings
 import com.example.util.PersianCalendarUtils
 import com.example.viewmodel.FinanceUiState
 import kotlin.math.roundToInt
@@ -104,75 +109,58 @@ fun VisualPieReportScreen(
     }
 
     Box(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .background(FinoraTheme.surfaces.page),
         contentAlignment = Alignment.TopCenter
     ) {
-        LazyColumn(
+        val language = LocalAppLanguage.current
+        val strings = LocalAppStrings.current
+        val isEn = language == AppLanguage.EN
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 680.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .widthIn(max = 720.dp)
         ) {
-            // Top App Bar Row
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier.testTag("visual_pie_back_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = stringResource(R.string.back_cd),
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Column {
-                            Text(
-                                text = stringResource(R.string.visual_pie_report_title),
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "تفکیک دایره‌ای هزینه‌های ماهانه",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    IconButton(
+            FinoraScreenHeader(
+                title = strings.visualPieTitle,
+                subtitle = if (isEn) {
+                    "Monthly spending breakdown by category"
+                } else {
+                    "تفکیک دایره‌ای هزینه‌های ماهانه"
+                },
+                navigationIcon = {
+                    FinoraBackButton(
+                        onClick = onBack,
+                        contentDescription = if (isEn) "Back" else stringResource(R.string.back_cd),
+                        modifier = Modifier.testTag("visual_pie_back_button")
+                    )
+                },
+                actions = {
+                    FinoraHeaderIconButton(
+                        icon = Icons.Rounded.Share,
+                        contentDescription = if (isEn) "Share report" else stringResource(R.string.share_report),
                         onClick = onShareReport,
                         modifier = Modifier.testTag("visual_pie_share_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Share,
-                            contentDescription = stringResource(R.string.share_report),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
+                    )
                 }
-            }
-
-            // Month Switcher
-            item {
-                JalaliMonthSelector(
-                    yearMonth = state.selectedYearMonth,
-                    onPreviousMonth = onPreviousMonth,
-                    onNextMonth = onNextMonth,
-                    onJumpToCurrentMonth = onJumpToCurrentMonth
-                )
-            }
+            )
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // Month Switcher
+                item {
+                    JalaliMonthSelector(
+                        yearMonth = state.selectedYearMonth,
+                        onPreviousMonth = onPreviousMonth,
+                        onNextMonth = onNextMonth,
+                        onJumpToCurrentMonth = onJumpToCurrentMonth
+                    )
+                }
 
             // Monthly Expense Summary Strip
             item {
@@ -351,6 +339,7 @@ fun VisualPieReportScreen(
                         )
                     }
                 }
+            }
             }
         }
     }
