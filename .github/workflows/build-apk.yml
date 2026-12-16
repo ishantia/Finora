@@ -23,7 +23,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Notify Telegram that a new build started
         id: telegram_build_start
@@ -56,7 +56,7 @@ jobs:
           echo "enabled=true" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
@@ -110,7 +110,7 @@ jobs:
           fi
 
       - name: Set up Gradle 9.3.1
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: 9.3.1
 
@@ -136,13 +136,16 @@ jobs:
 
           TASK_LIST="$RUNNER_TEMP/finora-gradle-dry-run.log"
           gradle :app:assembleRelease -PenableAbiSplits=true --dry-run --no-daemon --console=plain > "$TASK_LIST" 2>&1
-          TOTAL_TASKS=$(awk '/^> Task / { count++ } END { print count+0 }' "$TASK_LIST")
+          TOTAL_TASKS=$(awk '
+            /(^|[[:space:]])Task[[:space:]]+:[^[:space:]]+/ { count++; next }
+            /^[[:space:]]*:[^[:space:]]+[[:space:]]+(SKIPPED|UP-TO-DATE|NO-SOURCE|FROM-CACHE)([[:space:]]|$)/ { count++ }
+            END { print count+0 }
+          ' "$TASK_LIST")
           if [ "$TOTAL_TASKS" -lt 1 ]; then
-            cat "$TASK_LIST"
-            echo "::error::Could not determine the Gradle task count for Telegram progress updates."
-            exit 1
+            echo "::warning::Could not parse Gradle's dry-run task list; the build will continue without intermediate percentage updates."
+          else
+            echo "Gradle progress will be calculated from $TOTAL_TASKS scheduled tasks."
           fi
-          echo "Gradle progress will be calculated from $TOTAL_TASKS scheduled tasks."
 
           update_telegram_progress() {
             local percent="$1"
@@ -165,12 +168,24 @@ jobs:
               echo "::warning::Could not update Telegram build progress to ${percent}%."
           }
 
+          if [ "$TOTAL_TASKS" -lt 1 ]; then
+            set +e
+            "${BUILD_COMMAND[@]}" 2>&1 | tee "$RUNNER_TEMP/finora-gradle-build.log"
+            GRADLE_STATUS=${PIPESTATUS[0]}
+            set -e
+            if [ "$GRADLE_STATUS" -ne 0 ]; then
+              exit "$GRADLE_STATUS"
+            fi
+            update_telegram_progress 100
+            exit 0
+          fi
+
           LAST_PROGRESS=0
           COMPLETED_TASKS=0
           set +e
           "${BUILD_COMMAND[@]}" 2>&1 | tee "$RUNNER_TEMP/finora-gradle-build.log" | while IFS= read -r line; do
             printf '%s\n' "$line"
-            if [[ "$line" == "> Task "* ]]; then
+            if [[ "$line" == "> Task "* ]] || [[ "$line" =~ ^:[^[:space:]]+[[:space:]]+(SKIPPED|UP-TO-DATE|NO-SOURCE|FROM-CACHE)$ ]]; then
               COMPLETED_TASKS=$((COMPLETED_TASKS + 1))
               PERCENT=$((COMPLETED_TASKS * 100 / TOTAL_TASKS))
               PERCENT=$((PERCENT > 100 ? 100 : PERCENT))
@@ -369,7 +384,7 @@ jobs:
           fi
 
       - name: Upload Myket Recommended Universal APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Finora-v${{ steps.pkg.outputs.version_name }}-myket-universal-apk
           path: release-apks/Finora-v${{ steps.pkg.outputs.version_name }}-universal.apk
@@ -377,7 +392,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload All Release APK artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Finora-v${{ steps.pkg.outputs.version_name }}-release-apks
           path: release-apks/*.apk
