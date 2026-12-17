@@ -9,8 +9,10 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -722,7 +724,6 @@ internal fun DashboardBudgetAlertBanner(
         under = surfaces.card,
         fraction = if (surfaces.isDark) 0.22f else 0.10f
     )
-    val iconContainer = blendOpaque(over = accent, under = containerColor, fraction = 0.18f)
     val forwardChevron = if (layoutDirection == LayoutDirection.Rtl) {
         Icons.Outlined.ChevronLeft
     } else {
@@ -749,24 +750,16 @@ internal fun DashboardBudgetAlertBanner(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = FinoraSpacing.x3, vertical = FinoraSpacing.x3),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = FinoraSpacing.x4, vertical = FinoraSpacing.x3),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x3)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(iconContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = if (isExceeded) Icons.Outlined.ReportProblem else Icons.Outlined.NotificationsActive,
-                    contentDescription = primaryAlert.title,
-                    tint = accent,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(FinoraSpacing.x3))
+            Icon(
+                imageVector = if (isExceeded) Icons.Outlined.ReportProblem else Icons.Outlined.NotificationsActive,
+                contentDescription = primaryAlert.title,
+                tint = accent,
+                modifier = Modifier.size(20.dp)
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -778,26 +771,20 @@ internal fun DashboardBudgetAlertBanner(
                 ) {
                     Text(
                         text = primaryAlert.title,
-                        style = styles.rowTitle,
+                        style = styles.sectionTitle,
                         color = scheme.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                     if (extraCount > 0) {
-                        Surface(
-                            shape = CircleShape,
-                            color = iconContainer,
-                            tonalElevation = 0.dp
-                        ) {
-                            Text(
-                                text = extraLabel,
-                                style = styles.caption.copy(fontWeight = FontWeight.SemiBold),
-                                color = accent,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
-                        }
+                        Text(
+                            text = extraLabel,
+                            style = styles.caption.copy(fontWeight = FontWeight.SemiBold),
+                            color = accent,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
                 Text(
@@ -808,7 +795,6 @@ internal fun DashboardBudgetAlertBanner(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(modifier = Modifier.width(FinoraSpacing.x1))
             Icon(
                 imageVector = forwardChevron,
                 contentDescription = null,
@@ -827,39 +813,68 @@ internal fun DashboardQuickActions(
 ) {
     val strings = LocalAppStrings.current
     val financeColors = LocalFinanceColors.current
-    val scheme = MaterialTheme.colorScheme
+    val surfaces = FinoraTheme.surfaces
+    val shapes = FinoraTheme.shapes
 
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x3)
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shapes.control),
+        shape = shapes.control,
+        color = surfaces.card,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        tonalElevation = 0.dp
     ) {
-        DashboardQuickAction(
-            label = strings.addExpense,
-            icon = Icons.Outlined.Remove,
-            accent = financeColors.expense,
-            onClick = { onQuickAddTransaction(TransactionType.EXPENSE) },
+        Row(
             modifier = Modifier
-                .weight(1f)
-                .testTag("quick_add_expense_button")
-        )
-        DashboardQuickAction(
-            label = strings.addIncome,
-            icon = Icons.Outlined.Add,
-            accent = financeColors.income,
-            onClick = { onQuickAddTransaction(TransactionType.INCOME) },
-            modifier = Modifier
-                .weight(1f)
-                .testTag("quick_add_income_button")
-        )
-        DashboardQuickAction(
-            label = strings.transferAction,
-            icon = Icons.Outlined.SwapHoriz,
-            accent = scheme.primary,
-            onClick = onOpenTransfer,
-            modifier = Modifier
-                .weight(1f)
-                .testTag("quick_transfer_button")
-        )
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .height(IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            DashboardQuickAction(
+                label = strings.addExpense,
+                icon = Icons.Outlined.Remove,
+                accent = financeColors.expense,
+                onClick = { onQuickAddTransaction(TransactionType.EXPENSE) },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .testTag("quick_add_expense_button")
+            )
+            Box(
+                modifier = Modifier
+                    .width(FinoraSpacing.hairline)
+                    .fillMaxHeight()
+                    .background(surfaces.hairline)
+            )
+            DashboardQuickAction(
+                label = strings.addIncome,
+                icon = Icons.Outlined.Add,
+                accent = financeColors.income,
+                onClick = { onQuickAddTransaction(TransactionType.INCOME) },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .testTag("quick_add_income_button")
+            )
+            Box(
+                modifier = Modifier
+                    .width(FinoraSpacing.hairline)
+                    .fillMaxHeight()
+                    .background(surfaces.hairline)
+            )
+            DashboardQuickAction(
+                label = strings.transferAction,
+                icon = Icons.Outlined.SwapHoriz,
+                accent = MaterialTheme.colorScheme.primary,
+                onClick = onOpenTransfer,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .testTag("quick_transfer_button")
+            )
+        }
     }
 }
 
@@ -871,48 +886,30 @@ private fun DashboardQuickAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val surfaces = FinoraTheme.surfaces
-    val shapes = FinoraTheme.shapes
     val styles = FinoraTheme.textStyles
     val scheme = MaterialTheme.colorScheme
-    val container = blendOpaque(
-        over = accent,
-        under = surfaces.card,
-        fraction = if (surfaces.isDark) 0.20f else 0.10f
-    )
 
-    Surface(
+    Column(
         modifier = modifier
-            .heightIn(min = 56.dp)
-            .clip(shapes.control)
-            .dashboardClickable(onClick = onClick),
-        shape = shapes.control,
-        color = container,
-        contentColor = scheme.onSurface,
-        tonalElevation = 0.dp
+            .dashboardClickable(onClick = onClick)
+            .padding(horizontal = FinoraSpacing.x2, vertical = FinoraSpacing.x2),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = FinoraSpacing.x2, vertical = FinoraSpacing.x2),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = label,
-                style = styles.caption.copy(fontWeight = FontWeight.SemiBold),
-                color = scheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = label,
+            style = styles.subhead.copy(fontWeight = FontWeight.SemiBold),
+            color = scheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
