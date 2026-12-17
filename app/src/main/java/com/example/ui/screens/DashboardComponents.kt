@@ -6,6 +6,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,35 +26,35 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Flag
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.PieChart
-import androidx.compose.material.icons.rounded.ReceiptLong
-import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.ReportProblem
-import androidx.compose.material.icons.rounded.Savings
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.TrackChanges
-import androidx.compose.material.icons.rounded.TrendingUp
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.PieChart
+import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.ReportProblem
+import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.TrackChanges
+import androidx.compose.material.icons.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -78,6 +81,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -94,8 +98,6 @@ import com.example.model.TransactionType
 import com.example.ui.components.DeleteConfirmationDialog
 import com.example.ui.components.FinoraEmptyState
 import com.example.ui.components.FinoraMonthSelector
-import com.example.ui.components.FinoraPrimaryButton
-import com.example.ui.components.FinoraSecondaryButton
 import com.example.ui.components.FinoraStatusBadge
 import com.example.ui.components.FinoraStatusTone
 import com.example.ui.components.parseHexColor
@@ -119,6 +121,130 @@ import kotlin.math.abs
 // Dashboard components — Apple Wallet-first overview building blocks.
 // Opaque Finora surfaces, emerald/gold identity, RTL-aware and masked.
 // =========================================================================
+
+// ---- Dashboard interaction grammar --------------------------------------
+// Restrained pressed-state feedback (no Material ripple) and shared icon
+// button/action primitives used across every dashboard section.
+
+@Composable
+private fun Modifier.dashboardClickable(
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    role: Role? = Role.Button
+): Modifier {
+    val surfaces = FinoraTheme.surfaces
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val overlay = if (surfaces.isDark) {
+        Color.White.copy(alpha = 0.08f)
+    } else {
+        Color.Black.copy(alpha = 0.06f)
+    }
+    return this
+        .clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            enabled = enabled,
+            role = role,
+            onClick = onClick
+        )
+        .drawWithContent {
+            drawContent()
+            if (pressed) {
+                drawRect(color = overlay)
+            }
+        }
+}
+
+@Composable
+private fun DashboardIconButton(
+    icon: ImageVector,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    iconSize: Dp = FinoraSpacing.iconSize
+) {
+    Box(
+        modifier = modifier
+            .size(FinoraSpacing.touchTarget)
+            .clip(CircleShape)
+            .dashboardClickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(iconSize)
+        )
+    }
+}
+
+@Composable
+private fun DashboardTextAction(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shapes = FinoraTheme.shapes
+    val styles = FinoraTheme.textStyles
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        modifier = modifier
+            .heightIn(min = FinoraSpacing.touchTarget)
+            .clip(shapes.control)
+            .dashboardClickable(onClick = onClick)
+            .padding(horizontal = FinoraSpacing.x2),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            style = styles.subhead.copy(fontWeight = FontWeight.SemiBold),
+            color = scheme.primary,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun DashboardActionButton(
+    text: String,
+    onClick: () -> Unit,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    leadingIcon: (@Composable () -> Unit)? = null
+) {
+    val shapes = FinoraTheme.shapes
+    val styles = FinoraTheme.textStyles
+    Row(
+        modifier = modifier
+            .heightIn(min = FinoraSpacing.touchTarget)
+            .clip(shapes.control)
+            .background(containerColor)
+            .dashboardClickable(onClick = onClick)
+            .padding(horizontal = FinoraSpacing.x5, vertical = FinoraSpacing.x3),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        if (leadingIcon != null) {
+            CompositionLocalProvider(LocalContentColor provides contentColor) {
+                leadingIcon()
+            }
+            Spacer(modifier = Modifier.width(FinoraSpacing.x2))
+        }
+        Text(
+            text = text,
+            style = styles.button,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
 
 private val PERSIAN_MONTH_NAMES_EN = listOf(
     "Farvardin", "Ordibehesht", "Khordad",
@@ -195,48 +321,39 @@ internal fun DashboardGreetingHeader(
             contentColor = scheme.onPrimaryContainer,
             tonalElevation = 0.dp
         ) {
-            IconButton(
+            DashboardIconButton(
+                icon = Icons.Outlined.PieChart,
+                contentDescription = strings.visualPieTitle,
                 onClick = onOpenVisualPieReport,
-                modifier = Modifier
-                    .size(FinoraSpacing.touchTarget)
-                    .testTag("dashboard_open_visual_pie_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.PieChart,
-                    contentDescription = strings.visualPieTitle,
-                    tint = scheme.primary,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+                tint = scheme.primary,
+                iconSize = 22.dp,
+                modifier = Modifier.testTag("dashboard_open_visual_pie_button")
+            )
         }
-        Surface(
-            shape = CircleShape,
-            color = scheme.tertiaryContainer,
-            contentColor = scheme.onTertiaryContainer,
-            tonalElevation = 0.dp
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(scheme.tertiaryContainer)
+                .dashboardClickable(onClick = onOpenReports)
+                .heightIn(min = 44.dp)
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onOpenReports)
-                    .heightIn(min = 44.dp)
-                    .padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.TrendingUp,
-                    contentDescription = null,
-                    modifier = Modifier.size(15.dp)
-                )
-                Text(
-                    text = "${strings.savingsBadgePrefix} $savingsPct$pctSym",
-                    style = styles.caption.copy(fontWeight = FontWeight.SemiBold),
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Icon(
+                imageVector = Icons.Outlined.TrendingUp,
+                contentDescription = null,
+                tint = scheme.onTertiaryContainer,
+                modifier = Modifier.size(15.dp)
+            )
+            Text(
+                text = "${strings.savingsBadgePrefix} $savingsPct$pctSym",
+                style = styles.caption.copy(fontWeight = FontWeight.SemiBold),
+                color = scheme.onTertiaryContainer,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -289,9 +406,9 @@ internal fun DashboardBalanceHero(
     val styles = FinoraTheme.textStyles
     val layoutDirection = LocalLayoutDirection.current
     val forwardChevron = if (layoutDirection == LayoutDirection.Rtl) {
-        Icons.Rounded.ChevronLeft
+        Icons.Outlined.ChevronLeft
     } else {
-        Icons.Rounded.ChevronRight
+        Icons.Outlined.ChevronRight
     }
     val netText = if (hideBalances) {
         "••••"
@@ -337,7 +454,7 @@ internal fun DashboardBalanceHero(
                 BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
                 shapes.hero
             )
-            .clickable(role = Role.Button, onClick = onOpenReports)
+            .dashboardClickable(onClick = onOpenReports)
             .padding(horizontal = FinoraSpacing.x5, vertical = FinoraSpacing.x4)
     ) {
         Row(
@@ -352,19 +469,13 @@ internal fun DashboardBalanceHero(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            IconButton(
+            DashboardIconButton(
+                icon = if (hideBalances) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
+                contentDescription = if (hideBalances) strings.showBalancesCd else strings.hideBalancesCd,
                 onClick = onToggleHideBalances,
-                modifier = Modifier
-                    .size(FinoraSpacing.touchTarget)
-                    .testTag("dashboard_toggle_privacy_button")
-            ) {
-                Icon(
-                    imageVector = if (hideBalances) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                    contentDescription = if (hideBalances) strings.showBalancesCd else strings.hideBalancesCd,
-                    tint = Color.White.copy(alpha = 0.90f),
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+                tint = Color.White.copy(alpha = 0.90f),
+                modifier = Modifier.testTag("dashboard_toggle_privacy_button")
+            )
         }
         Text(
             text = totalText,
@@ -383,7 +494,7 @@ internal fun DashboardBalanceHero(
             HeroMetricTile(
                 label = strings.monthIncomeLabel,
                 amountText = incomeText,
-                icon = Icons.Rounded.ArrowDownward,
+                icon = Icons.Outlined.ArrowDownward,
                 iconTint = Color(0xFF8CF7B8),
                 containerColor = tileColor,
                 modifier = Modifier
@@ -393,7 +504,7 @@ internal fun DashboardBalanceHero(
             HeroMetricTile(
                 label = strings.monthExpenseLabel,
                 amountText = expenseText,
-                icon = Icons.Rounded.ArrowUpward,
+                icon = Icons.Outlined.ArrowUpward,
                 iconTint = Color(0xFFFFB2A8),
                 containerColor = tileColor,
                 modifier = Modifier
@@ -508,9 +619,9 @@ internal fun DashboardBudgetAlertBanner(
     )
     val iconContainer = blendOpaque(over = accent, under = containerColor, fraction = 0.18f)
     val forwardChevron = if (layoutDirection == LayoutDirection.Rtl) {
-        Icons.Rounded.ChevronLeft
+        Icons.Outlined.ChevronLeft
     } else {
-        Icons.Rounded.ChevronRight
+        Icons.Outlined.ChevronRight
     }
     val extraCount = alerts.size - 1
     val extraLabel = if (language == AppLanguage.FA) {
@@ -523,7 +634,7 @@ internal fun DashboardBudgetAlertBanner(
         modifier = modifier
             .fillMaxWidth()
             .clip(shapes.card)
-            .clickable(role = Role.Button, onClick = onClick)
+            .dashboardClickable(onClick = onClick)
             .testTag("budget_alert_banner"),
         shape = shapes.card,
         color = containerColor,
@@ -544,7 +655,7 @@ internal fun DashboardBudgetAlertBanner(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = if (isExceeded) Icons.Rounded.ReportProblem else Icons.Rounded.NotificationsActive,
+                    imageVector = if (isExceeded) Icons.Outlined.ReportProblem else Icons.Outlined.NotificationsActive,
                     contentDescription = primaryAlert.title,
                     tint = accent,
                     modifier = Modifier.size(20.dp)
@@ -619,7 +730,7 @@ internal fun DashboardQuickActions(
     ) {
         DashboardQuickAction(
             label = strings.addExpense,
-            icon = Icons.Rounded.Remove,
+            icon = Icons.Outlined.Remove,
             accent = financeColors.expense,
             onClick = { onQuickAddTransaction(TransactionType.EXPENSE) },
             modifier = Modifier
@@ -628,7 +739,7 @@ internal fun DashboardQuickActions(
         )
         DashboardQuickAction(
             label = strings.addIncome,
-            icon = Icons.Rounded.Add,
+            icon = Icons.Outlined.Add,
             accent = financeColors.income,
             onClick = { onQuickAddTransaction(TransactionType.INCOME) },
             modifier = Modifier
@@ -637,7 +748,7 @@ internal fun DashboardQuickActions(
         )
         DashboardQuickAction(
             label = strings.transferAction,
-            icon = Icons.Rounded.SwapHoriz,
+            icon = Icons.Outlined.SwapHoriz,
             accent = scheme.primary,
             onClick = onOpenTransfer,
             modifier = Modifier
@@ -669,7 +780,7 @@ private fun DashboardQuickAction(
         modifier = modifier
             .heightIn(min = 56.dp)
             .clip(shapes.control)
-            .clickable(role = Role.Button, onClick = onClick),
+            .dashboardClickable(onClick = onClick),
         shape = shapes.control,
         color = container,
         contentColor = scheme.onSurface,
@@ -727,21 +838,10 @@ private fun DashboardSectionHeader(
                 .semantics { heading() }
         )
         if (actionLabel != null && onAction != null) {
-            TextButton(
-                onClick = onAction,
-                modifier = Modifier.heightIn(min = FinoraSpacing.touchTarget),
-                contentPadding = PaddingValues(horizontal = FinoraSpacing.x2, vertical = 0.dp)
-            ) {
-                Text(
-                    text = actionLabel,
-                    style = styles.subhead,
-                    fontWeight = FontWeight.SemiBold,
-                    color = scheme.primary,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            DashboardTextAction(
+                text = actionLabel,
+                onClick = onAction
+            )
         }
     }
 }
@@ -829,7 +929,7 @@ private fun AccountWalletPass(
             .clip(shapes.card)
             .background(Brush.linearGradient(colors = listOf(startColor, endColor)))
             .border(BorderStroke(1.dp, rimColor), shapes.card)
-            .clickable(role = Role.Button, onClick = onClick)
+            .dashboardClickable(onClick = onClick)
             .testTag("dashboard_account_card_${item.account.id}")
             .padding(FinoraSpacing.x4),
         verticalArrangement = Arrangement.SpaceBetween
@@ -950,12 +1050,14 @@ internal fun DashboardRecentTransactionsSection(
                 FinoraEmptyState(
                     title = emptyTitle,
                     message = emptyMessage,
-                    icon = Icons.Rounded.ReceiptLong,
+                    icon = Icons.Outlined.ReceiptLong,
                     modifier = Modifier.fillMaxWidth(),
                     action = {
-                        FinoraPrimaryButton(
+                        DashboardActionButton(
                             text = emptyAction,
                             onClick = onAddTransaction,
+                            containerColor = scheme.primary,
+                            contentColor = scheme.onPrimary,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("empty_state_cta_button")
@@ -1046,7 +1148,7 @@ private fun DashboardTransactionRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
+            .dashboardClickable(onClick = onClick)
             .testTag("transaction_item_${transaction.id}")
             .heightIn(min = 64.dp)
             .padding(horizontal = FinoraSpacing.gutter, vertical = FinoraSpacing.x3),
@@ -1091,7 +1193,7 @@ private fun DashboardTransactionRow(
                         tonalElevation = 0.dp
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Repeat,
+                            imageVector = Icons.Outlined.Repeat,
                             contentDescription = if (isEn) "Recurring monthly transaction" else "تراکنش تکراری ماهانه",
                             tint = scheme.onTertiaryContainer,
                             modifier = Modifier
@@ -1193,7 +1295,7 @@ internal fun DashboardOverallBudgetCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.TrackChanges,
+                            imageVector = Icons.Outlined.TrackChanges,
                             contentDescription = null,
                             tint = scheme.primary,
                             modifier = Modifier.size(FinoraSpacing.iconSize)
@@ -1220,15 +1322,17 @@ internal fun DashboardOverallBudgetCard(
                         )
                     }
                 }
-                FinoraSecondaryButton(
+                DashboardActionButton(
                     text = if (isEn) "Set Monthly Budget" else "تعیین سقف بودجه ماهانه",
                     onClick = onEditClick,
+                    containerColor = surfaces.grouped,
+                    contentColor = scheme.onSurface,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("set_overall_budget_button"),
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Rounded.Flag,
+                            imageVector = Icons.Outlined.Flag,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
@@ -1278,7 +1382,7 @@ internal fun DashboardOverallBudgetCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(shapes.card)
-            .clickable(role = Role.Button, onClick = onEditClick)
+            .dashboardClickable(onClick = onEditClick)
             .testTag("overall_budget_goal_card"),
         shape = shapes.card,
         color = surfaces.card,
@@ -1305,7 +1409,7 @@ internal fun DashboardOverallBudgetCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.TrackChanges,
+                        imageVector = Icons.Outlined.TrackChanges,
                         contentDescription = null,
                         tint = statusColor,
                         modifier = Modifier.size(FinoraSpacing.iconSize)
@@ -1327,19 +1431,13 @@ internal fun DashboardOverallBudgetCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(
+                DashboardIconButton(
+                    icon = Icons.Outlined.Edit,
+                    contentDescription = if (isEn) "Edit monthly budget" else "ویرایش سقف بودجه",
                     onClick = onEditClick,
-                    modifier = Modifier
-                        .size(FinoraSpacing.touchTarget)
-                        .testTag("edit_overall_budget_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = if (isEn) "Edit monthly budget" else "ویرایش سقف بودجه",
-                        tint = scheme.onSurfaceVariant,
-                        modifier = Modifier.size(FinoraSpacing.iconSize)
-                    )
-                }
+                    tint = scheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("edit_overall_budget_button")
+                )
             }
 
             DashboardBudgetThresholdBar(
@@ -1485,7 +1583,7 @@ internal fun DashboardOverallBudgetCard(
                         horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x2)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.ReportProblem,
+                            imageVector = Icons.Outlined.ReportProblem,
                             contentDescription = null,
                             tint = financeColors.expense,
                             modifier = Modifier.size(18.dp)
@@ -1626,7 +1724,7 @@ internal fun DashboardSavingsGoalsSection(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Savings,
+                        imageVector = Icons.Outlined.Savings,
                         contentDescription = null,
                         tint = scheme.primary,
                         modifier = Modifier.size(FinoraSpacing.iconSize)
@@ -1659,7 +1757,7 @@ internal fun DashboardSavingsGoalsSection(
                     modifier = Modifier
                         .heightIn(min = FinoraSpacing.touchTarget)
                         .clip(CircleShape)
-                        .clickable(role = Role.Button, onClick = onAddGoal)
+                        .dashboardClickable(onClick = onAddGoal)
                         .testTag("add_savings_goal_button"),
                     shape = CircleShape,
                     color = surfaces.grouped,
@@ -1674,7 +1772,7 @@ internal fun DashboardSavingsGoalsSection(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Add,
+                            imageVector = Icons.Outlined.Add,
                             contentDescription = null,
                             tint = scheme.primary,
                             modifier = Modifier.size(16.dp)
@@ -1747,7 +1845,7 @@ private fun SavingsGoalsEmptyBlock(isEn: Boolean) {
         horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x3)
     ) {
         Icon(
-            imageVector = Icons.Rounded.Flag,
+            imageVector = Icons.Outlined.Flag,
             contentDescription = null,
             tint = scheme.onSurfaceVariant,
             modifier = Modifier.size(FinoraSpacing.iconSize)
@@ -1799,7 +1897,7 @@ private fun SavingsGoalRow(
         modifier = modifier
             .fillMaxWidth()
             .clip(shapes.control)
-            .clickable(role = Role.Button, onClick = onClick)
+            .dashboardClickable(onClick = onClick)
             .testTag("savings_goal_item_${goal.id}")
             .padding(vertical = FinoraSpacing.x2),
         verticalArrangement = Arrangement.spacedBy(FinoraSpacing.x2)
@@ -1817,7 +1915,7 @@ private fun SavingsGoalRow(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Flag,
+                    imageVector = Icons.Outlined.Flag,
                     contentDescription = null,
                     tint = accent,
                     modifier = Modifier.size(18.dp)
@@ -1874,19 +1972,13 @@ private fun SavingsGoalRow(
                     )
                 }
             }
-            IconButton(
+            DashboardIconButton(
+                icon = Icons.Outlined.DeleteOutline,
+                contentDescription = if (isEn) "Delete goal" else "حذف هدف",
                 onClick = onDeleteClick,
-                modifier = Modifier
-                    .size(FinoraSpacing.touchTarget)
-                    .testTag("delete_savings_goal_${goal.id}")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = if (isEn) "Delete goal" else "حذف هدف",
-                    tint = scheme.onSurfaceVariant,
-                    modifier = Modifier.size(FinoraSpacing.iconSize)
-                )
-            }
+                tint = scheme.onSurfaceVariant,
+                modifier = Modifier.testTag("delete_savings_goal_${goal.id}")
+            )
         }
         LinearProgressIndicator(
             progress = { goal.progressRatio },
@@ -1990,7 +2082,7 @@ internal fun DashboardRecurringBillsCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Repeat,
+                        imageVector = Icons.Outlined.Repeat,
                         contentDescription = null,
                         tint = accent,
                         modifier = Modifier.size(FinoraSpacing.iconSize)
@@ -2086,7 +2178,7 @@ private fun RecurringBillRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(role = Role.Button, onClick = onClick)
+                .dashboardClickable(onClick = onClick)
                 .testTag("recurring_bill_item_${transaction.id}")
                 .heightIn(min = 56.dp)
                 .padding(horizontal = FinoraSpacing.x4, vertical = FinoraSpacing.x2),
@@ -2208,7 +2300,7 @@ internal fun DashboardFinancialToolsSection(
                     modifier = Modifier
                         .width(148.dp)
                         .clip(shapes.control)
-                        .clickable(role = Role.Button, onClick = { onOpenTool(tab) })
+                        .dashboardClickable(onClick = { onOpenTool(tab) })
                         .testTag("dashboard_tool_card_${tab.key}")
                 ) {
                     Column(
