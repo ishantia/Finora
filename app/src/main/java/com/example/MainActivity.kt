@@ -822,7 +822,7 @@ private fun FinoraMainApp(
                 }
             },
             floatingActionButton = {
-                if (uiState is FinanceUiState.Ready) {
+                if (uiState is FinanceUiState.Ready && currentRoute != FinoraRoutes.ROUTE_DASHBOARD) {
                     FloatingActionButton(
                         onClick = {
                             editingTransaction = null

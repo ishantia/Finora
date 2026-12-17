@@ -1,21 +1,16 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -26,11 +21,14 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Flag
@@ -67,7 +65,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -91,6 +88,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.SavingsGoal
+import com.example.model.AccountType
 import com.example.model.AccountWithBalance
 import com.example.model.BudgetAlertItem
 import com.example.model.BudgetAlertSeverity
@@ -978,16 +976,17 @@ internal fun DashboardAccountsSection(
             actionLabel = if (isEn) "Manage" else "مدیریت",
             onAction = onManageAccounts
         )
-        LazyRow(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x3)
+            verticalArrangement = Arrangement.spacedBy(FinoraSpacing.x2)
         ) {
-            items(accounts, key = { it.account.id }) { item ->
+            accounts.forEach { item ->
                 AccountWalletPass(
                     item = item,
                     currency = currency,
                     hideBalances = hideBalances,
-                    onClick = { onAccountClick(item.account) }
+                    onClick = { onAccountClick(item.account) },
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }
@@ -1007,21 +1006,21 @@ private fun AccountWalletPass(
     val styles = FinoraTheme.textStyles
     val language = LocalAppLanguage.current
     val accent = parseHexColor(item.account.colorHex, MaterialTheme.colorScheme.primary)
-    val startColor = blendOpaque(
+    val passColor = blendOpaque(
         over = accent,
         under = financeColors.heroStart,
-        fraction = 0.46f
+        fraction = 0.42f
     )
-    val endColor = blendOpaque(
-        over = accent,
-        under = financeColors.heroStart,
-        fraction = 0.24f
-    )
-    val onPass = readableOnPass(startColor, endColor)
-    val secondaryOnPass = blendOpaque(over = onPass, under = startColor, fraction = 0.78f)
-    val chipColor = blendOpaque(over = onPass, under = startColor, fraction = 0.14f)
-    val rimColor = blendOpaque(over = onPass, under = startColor, fraction = 0.18f)
+    val onPass = readableOnPass(passColor, passColor)
+    val secondaryOnPass = blendOpaque(over = onPass, under = passColor, fraction = 0.78f)
+    val chipColor = blendOpaque(over = onPass, under = passColor, fraction = 0.14f)
     val accountType = item.account.parsedType()
+    val accountIcon = when (accountType) {
+        AccountType.BANK -> Icons.Outlined.AccountBalance
+        AccountType.CASH -> Icons.Outlined.AccountBalanceWallet
+        AccountType.SAVINGS -> Icons.Outlined.Savings
+        AccountType.CREDIT -> Icons.Outlined.CreditCard
+    }
     val balanceText = formatLocalizedAmount(
         amount = item.currentBalance,
         currency = currency,
@@ -1031,61 +1030,59 @@ private fun AccountWalletPass(
 
     Column(
         modifier = modifier
-            .width(264.dp)
-            .heightIn(min = 150.dp)
+            .fillMaxWidth()
+            .heightIn(min = 108.dp)
             .clip(shapes.card)
-            .background(Brush.linearGradient(colors = listOf(startColor, endColor)))
-            .border(BorderStroke(1.dp, rimColor), shapes.card)
-            .dashboardClickable(onClick = onClick)
+            .background(passColor)
+            .dashboardClickable(
+                onClick = onClick,
+                pressedOverlay = if (onPass == Color.White) {
+                    Color.White.copy(alpha = 0.08f)
+                } else {
+                    Color.Black.copy(alpha = 0.06f)
+                }
+            )
             .testTag("dashboard_account_card_${item.account.id}")
-            .padding(FinoraSpacing.x4),
+            .padding(horizontal = FinoraSpacing.x4, vertical = FinoraSpacing.x3),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x2)
+            horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x3)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(shapes.compact)
-                    .background(chipColor),
-                contentAlignment = Alignment.Center
+            DashboardIconChip(
+                icon = accountIcon,
+                tint = onPass,
+                containerColor = chipColor
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Icon(
-                    imageVector = accountType.icon,
-                    contentDescription = null,
-                    tint = onPass,
-                    modifier = Modifier.size(FinoraSpacing.iconSize)
+                Text(
+                    text = item.account.name,
+                    style = styles.headline,
+                    color = onPass,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = accountType.localizedLabel(language),
+                    style = styles.caption,
+                    color = secondaryOnPass,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            Text(
-                text = accountType.localizedLabel(language),
-                style = styles.caption.copy(fontWeight = FontWeight.SemiBold),
-                color = secondaryOnPass,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
         }
-        Spacer(modifier = Modifier.height(FinoraSpacing.x4))
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = item.account.name,
-                style = styles.headline,
-                color = onPass,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = balanceText,
-                style = styles.title.copy(fontWeight = FontWeight.SemiBold),
-                color = onPass,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        Text(
+            text = balanceText,
+            style = styles.metric,
+            color = onPass,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
