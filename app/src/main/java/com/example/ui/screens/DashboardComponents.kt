@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -468,7 +469,7 @@ private fun HeroMetricTile(
                     text = label,
                     style = styles.caption,
                     color = Color.White.copy(alpha = 0.78f),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -1038,6 +1039,9 @@ private fun DashboardTransactionRow(
         under = surfaces.card,
         fraction = if (surfaces.isDark) 0.22f else 0.14f
     )
+    // At large font scales the inline amount squeezes the title/subtitle column,
+    // so the amount moves below the text instead of truncating labels.
+    val stackAmount = LocalDensity.current.fontScale >= 1.2f
 
     Row(
         modifier = modifier
@@ -1075,7 +1079,7 @@ private fun DashboardTransactionRow(
                     text = transaction.title,
                     style = styles.rowTitle,
                     color = scheme.onSurface,
-                    maxLines = 1,
+                    maxLines = if (stackAmount) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
@@ -1104,15 +1108,29 @@ private fun DashboardTransactionRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+            if (stackAmount) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = amountText,
+                    style = styles.subhead.copy(fontWeight = FontWeight.SemiBold),
+                    color = amountColor,
+                    textAlign = TextAlign.End,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
-        Spacer(modifier = Modifier.width(FinoraSpacing.x2))
-        Text(
-            text = amountText,
-            style = styles.subhead.copy(fontWeight = FontWeight.SemiBold),
-            color = amountColor,
-            maxLines = 1,
-            softWrap = false
-        )
+        if (!stackAmount) {
+            Spacer(modifier = Modifier.width(FinoraSpacing.x2))
+            Text(
+                text = amountText,
+                style = styles.subhead.copy(fontWeight = FontWeight.SemiBold),
+                color = amountColor,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
     }
 }
 
