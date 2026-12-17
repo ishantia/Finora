@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.FinoraSpacing
 import com.example.data.SavingsGoal
 import com.example.model.FinanceAccount
 import com.example.model.FinanceTransaction
@@ -55,8 +56,13 @@ fun DashboardScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 680.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp)
+            contentPadding = PaddingValues(
+                start = 19.dp,
+                end = 19.dp,
+                top = FinoraSpacing.x2,
+                bottom = FinoraSpacing.x5
+            ),
+            verticalArrangement = Arrangement.spacedBy(FinoraSpacing.x4)
         ) {
             item(key = "dashboard_header") {
                 DashboardGreetingHeader(
@@ -75,7 +81,17 @@ fun DashboardScreen(
                 )
             }
 
-            // Finora Obsidian-Emerald & Gold balance hero (Wallet-style top pass)
+            // Active Budget Alert Banner (approaching or exceeded cap)
+            if (state.activeBudgetAlerts.isNotEmpty()) {
+                item(key = "dashboard_budget_alert") {
+                    DashboardBudgetAlertBanner(
+                        alerts = state.activeBudgetAlerts,
+                        onClick = onOpenBudgets
+                    )
+                }
+            }
+
+            // Finora Emerald summary; the selected month controls its secondary metrics.
             item(key = "dashboard_balance_hero") {
                 DashboardBalanceHero(
                     state = state,
@@ -85,14 +101,14 @@ fun DashboardScreen(
                 )
             }
 
-            // Active Budget Alert Banner (approaching or exceeded cap)
-            if (state.activeBudgetAlerts.isNotEmpty()) {
-                item(key = "dashboard_budget_alert") {
-                    DashboardBudgetAlertBanner(
-                        alerts = state.activeBudgetAlerts,
-                        onClick = onOpenBudgets
-                    )
-                }
+            item(key = "dashboard_daily_cash_flow") {
+                DashboardDailyCashFlowChart(
+                    selectedYearMonth = state.selectedYearMonth,
+                    points = state.dailySpendingPoints,
+                    totalIncome = state.monthlyReport.totalIncome,
+                    totalExpense = state.monthlyReport.totalExpense,
+                    currency = state.currency
+                )
             }
 
             // Compact Quick Actions

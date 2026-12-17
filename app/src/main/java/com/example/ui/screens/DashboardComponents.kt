@@ -90,6 +90,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -110,13 +111,17 @@ import com.example.model.BudgetAlertItem
 import com.example.model.BudgetAlertSeverity
 import com.example.model.CategoryCatalog
 import com.example.model.CurrencyUnit
+import com.example.model.DailySpendPoint
 import com.example.model.FinanceAccount
 import com.example.model.FinanceCategory
 import com.example.model.FinanceTransaction
 import com.example.model.OverallBudgetStatus
 import com.example.model.TransactionType
 import com.example.ui.components.DeleteConfirmationDialog
+import com.example.ui.components.FinoraContentCard
 import com.example.ui.components.FinoraEmptyState
+import com.example.ui.components.FinoraGroupedSection
+import com.example.ui.components.FinoraSectionHeader
 import com.example.ui.components.FinoraStatusBadge
 import com.example.ui.components.FinoraStatusTone
 import com.example.ui.components.parseHexColor
@@ -136,6 +141,7 @@ import com.example.util.localizedLabel
 import com.example.util.localizedSymbol
 import com.example.viewmodel.FinanceUiState
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 // =========================================================================
 // Dashboard components — Apple Wallet-first overview building blocks.
@@ -653,6 +659,224 @@ internal fun DashboardBalanceHero(
 }
 
 @Composable
+internal fun DashboardDailyCashFlowChart(
+    selectedYearMonth: String,
+    points: List<DailySpendPoint>,
+    totalIncome: Long,
+    totalExpense: Long,
+    currency: CurrencyUnit,
+    modifier: Modifier = Modifier
+) {
+    val language = LocalAppLanguage.current
+    val isEn = language == AppLanguage.EN
+    val hidden = LocalHideBalances.current
+    val financeColors = LocalFinanceColors.current
+    val scheme = MaterialTheme.colorScheme
+    val layoutDirection = LocalLayoutDirection.current
+    val fontScale = LocalDensity.current.fontScale
+    val currentMonth = selectedYearMonth == PersianCalendarUtils.currentYearMonthKey()
+    val currentDay = PersianCalendarUtils.currentJalaliDate().day
+    val visiblePoints = remember(points, currentMonth, currentDay) {
+        points
+            .sortedBy(DailySpendPoint::day)
+            .filter { !currentMonth || it.day <= currentDay }
+    }
+    val hasActivity = visiblePoints.any { it.income > 0L || it.expense > 0L }
+    val peak = visiblePoints.maxOfOrNull { maxOf(it.income, it.expense) } ?: 0L
+    val maxValue = peak.coerceAtLeast(1L)
+    val monthTitle = if (isEn) {
+        formatLocalizedDigits(selectedYearMonth.replace('-', '/'), language)
+    } else {
+        PersianCalendarUtils.formatYearMonthTitle(selectedYearMonth)
+    }
+    val incomeLabel = if (isEn) "Income" else "درآمد"
+    val expenseLabel = if (isEn) "Expenses" else "هزینه"
+    val emptyMessage = if (isEn) "No daily activity recorded for this month" else "برای این ماه هنوز فعالیتی ثبت نشده است"
+    val accessibilityDescription = if (hidden) {
+        if (isEn) "Daily income and expense chart. Values hidden." else "نمودار درآمد و هزینه روزانه. مقادیر پنهان شده‌اند."
+    } else {
+        if (isEn) {
+            "Daily income and expense for $monthTitle. ${visiblePoints.size} days shown."
+        } else {
+            "نمودار درآمد و هزینه روزانه $monthTitle. ${formatLocalizedDigits(visiblePoints.size.toString(), language)} روز نمایش داده می‌شود."
+        }
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        FinoraSectionHeader(
+            title = if (isEn) "Daily cash flow" else "روند روزانه مالی",
+            subtitle = monthTitle
+        )
+        FinoraContentCard(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                ChartSummary(
+                    label = incomeLabel,
+                    amount = totalIncome,
+                    currency = currency,
+                    language = language,
+                    hidden = hidden,
+                    color = financeColors.income,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(FinoraSpacing.x3))
+                ChartSummary(
+                    label = expenseLabel,
+                    amount = totalExpense,
+                    currency = currency,
+                    language = language,
+                    hidden = hidden,
+                    color = financeColors.expense,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (hasActivity && !hidden) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(132.dp)
+                        .semantics { contentDescription = accessibilityDescription }
+                ) {
+                    val top = 8.dp.toPx()
+                    val bottom = size.height - 4.dp.toPx()
+                    val plotHeight = (bottom - top).coerceAtLeast(1f)
+                    val grid = scheme.outlineVariant.copy(alpha = 0.58f)
+                    for (step in 0..2) {
+                        val y = top + plotHeight * step / 2f
+                        drawLine(
+                            color = grid,
+                            start = Offset(0f, y),
+                            end = Offset(size.width, y),
+                            strokeWidth = FinoraSpacing.hairline.toPx()
+                        )
+                    }
+                    val groupWidth = size.width / visiblePoints.size.coerceAtLeast(1)
+                    val barWidth = (groupWidth * 0.27f).coerceIn(2.dp.toPx(), 8.dp.toPx())
+                    val gap = 2.dp.toPx()
+                    val corner = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                    visiblePoints.forEachIndexed { index, point ->
+                        val logicalCenter = groupWidth * (index + 0.5f)
+                        val center = if (layoutDirection == LayoutDirection.Rtl) {
+                            size.width - logicalCenter
+                        } else {
+                            logicalCenter
+                        }
+                        val incomeHeight = plotHeight * (point.income.toDouble() / maxValue).toFloat()
+                        val expenseHeight = plotHeight * (point.expense.toDouble() / maxValue).toFloat()
+                        if (point.income > 0L) {
+                            drawRoundRect(
+                                color = financeColors.income,
+                                topLeft = Offset(
+                                    center + if (layoutDirection == LayoutDirection.Rtl) gap / 2f else -gap / 2f - barWidth,
+                                    bottom - incomeHeight
+                                ),
+                                size = Size(barWidth, incomeHeight),
+                                cornerRadius = corner
+                            )
+                        }
+                        if (point.expense > 0L) {
+                            drawRoundRect(
+                                color = financeColors.expense,
+                                topLeft = Offset(
+                                    center + if (layoutDirection == LayoutDirection.Rtl) -gap / 2f - barWidth else gap / 2f,
+                                    bottom - expenseHeight
+                                ),
+                                size = Size(barWidth, expenseHeight),
+                                cornerRadius = corner
+                            )
+                        }
+                    }
+                }
+
+                val tickIndices = remember(visiblePoints, fontScale) {
+                    val tickCount = minOf(if (fontScale >= 1.3f) 3 else 5, visiblePoints.size)
+                    if (tickCount <= 1) listOf(0) else {
+                        (0 until tickCount).map { tick ->
+                            (visiblePoints.lastIndex * tick / (tickCount - 1f)).roundToInt()
+                        }.distinct()
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = FinoraSpacing.x1),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    tickIndices.forEach { index ->
+                        Text(
+                            text = formatLocalizedDigits(visiblePoints[index].day.toString(), language),
+                            style = FinoraTheme.textStyles.caption,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    text = if (hidden) accessibilityDescription else emptyMessage,
+                    style = FinoraTheme.textStyles.footnote,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { contentDescription = accessibilityDescription }
+                )
+            }
+
+            val legendItems: @Composable () -> Unit = {
+                ChartLegendItem(label = incomeLabel, color = financeColors.income)
+                ChartLegendItem(label = expenseLabel, color = financeColors.expense)
+            }
+            if (fontScale >= 1.3f) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(FinoraSpacing.x2),
+                    content = { legendItems() }
+                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x4, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = { legendItems() }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChartSummary(
+    label: String,
+    amount: Long,
+    currency: CurrencyUnit,
+    language: AppLanguage,
+    hidden: Boolean,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(FinoraSpacing.x1)) {
+        Text(label, style = FinoraTheme.textStyles.footnote, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            text = formatLocalizedAmount(amount, currency, language, masked = hidden),
+            style = FinoraTheme.textStyles.rowTitle.copy(fontWeight = FontWeight.SemiBold),
+            color = color
+        )
+    }
+}
+
+@Composable
+private fun ChartLegendItem(label: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x1)) {
+        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(color))
+        Text(label, style = FinoraTheme.textStyles.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
 private fun HeroMetricColumn(
     label: String,
     amountText: String,
@@ -955,32 +1179,13 @@ private fun DashboardSectionHeader(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null
 ) {
-    val styles = FinoraTheme.textStyles
-    val scheme = MaterialTheme.colorScheme
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = FinoraSpacing.touchTarget),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x2)
-    ) {
-        Text(
-            text = title,
-            style = styles.metric,
-            color = scheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .semantics { heading() }
-        )
-        if (actionLabel != null && onAction != null) {
-            DashboardTextAction(
-                text = actionLabel,
-                onClick = onAction
-            )
-        }
-    }
+    FinoraSectionHeader(
+        title = title,
+        modifier = modifier,
+        trailing = if (actionLabel != null && onAction != null) {
+            { DashboardTextAction(text = actionLabel, onClick = onAction) }
+        } else null
+    )
 }
 
 // ---- Wallet-style account passes -----------------------------------------
@@ -1076,7 +1281,7 @@ private fun AccountWalletPass(
             )
             .testTag("dashboard_account_card_${item.account.id}")
             .padding(horizontal = FinoraSpacing.x4, vertical = FinoraSpacing.x3),
-        verticalArrangement = Arrangement.SpaceBetween
+        verticalArrangement = Arrangement.spacedBy(FinoraSpacing.x3)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1095,16 +1300,12 @@ private fun AccountWalletPass(
                 Text(
                     text = item.account.name,
                     style = styles.headline,
-                    color = onPass,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    color = onPass
                 )
                 Text(
                     text = accountType.localizedLabel(language),
                     style = styles.caption,
-                    color = secondaryOnPass,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    color = secondaryOnPass
                 )
             }
         }
@@ -1112,8 +1313,8 @@ private fun AccountWalletPass(
             text = balanceText,
             style = styles.metric,
             color = onPass,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
+            textAlign = TextAlign.End,
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }
@@ -1161,8 +1362,6 @@ internal fun DashboardRecentTransactionsSection(
         "اولین درآمد یا هزینه خود را ثبت کنید تا نمودارها و گزارش ماهانه شما ساخته شود."
     }
     val emptyAction = if (isEn) "Add transaction" else "ثبت تراکنش"
-    val surfaces = FinoraTheme.surfaces
-    val shapes = FinoraTheme.shapes
     val scheme = MaterialTheme.colorScheme
     val accountById = remember(accounts) { accounts.associate { it.account.id to it.account } }
 
@@ -1176,13 +1375,7 @@ internal fun DashboardRecentTransactionsSection(
             onAction = onViewAllTransactions
         )
         if (transactions.isEmpty()) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = shapes.card,
-                color = surfaces.card,
-                contentColor = scheme.onSurface,
-                tonalElevation = 0.dp
-            ) {
+            FinoraGroupedSection {
                 FinoraEmptyState(
                     title = emptyTitle,
                     message = emptyMessage,
@@ -1202,28 +1395,20 @@ internal fun DashboardRecentTransactionsSection(
                 )
             }
         } else {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = shapes.card,
-                color = surfaces.card,
-                contentColor = scheme.onSurface,
-                tonalElevation = 0.dp
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    transactions.forEachIndexed { index, transaction ->
-                        DashboardTransactionRow(
-                            transaction = transaction,
-                            account = accountById[transaction.accountId],
-                            currency = currency,
-                            hideBalances = hideBalances,
-                            onClick = { onTransactionClick(transaction) }
+            FinoraGroupedSection {
+                transactions.forEachIndexed { index, transaction ->
+                    DashboardTransactionRow(
+                        transaction = transaction,
+                        account = accountById[transaction.accountId],
+                        currency = currency,
+                        hideBalances = hideBalances,
+                        onClick = { onTransactionClick(transaction) }
+                    )
+                    if (index < transactions.lastIndex) {
+                        DashboardInsetDivider(
+                            start = 64.dp,
+                            end = FinoraSpacing.gutter
                         )
-                        if (index < transactions.lastIndex) {
-                            DashboardInsetDivider(
-                                start = 64.dp,
-                                end = FinoraSpacing.gutter
-                            )
-                        }
                     }
                 }
             }
@@ -2192,8 +2377,6 @@ internal fun DashboardFinancialToolsSection(
 ) {
     val language = LocalAppLanguage.current
     val isEn = language == AppLanguage.EN
-    val surfaces = FinoraTheme.surfaces
-    val shapes = FinoraTheme.shapes
     val styles = FinoraTheme.textStyles
     val scheme = MaterialTheme.colorScheme
     val layoutDirection = LocalLayoutDirection.current
@@ -2210,17 +2393,8 @@ internal fun DashboardFinancialToolsSection(
         DashboardSectionHeader(
             title = if (isEn) "Smart Financial Tools" else "ابزارهای پیشرفته مالی"
         )
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(shapes.card),
-            shape = shapes.card,
-            color = surfaces.card,
-            contentColor = scheme.onSurface,
-            tonalElevation = 0.dp
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                FinancialToolTab.entries.forEachIndexed { index, tab ->
+        FinoraGroupedSection {
+            FinancialToolTab.entries.forEachIndexed { index, tab ->
                     val subtitle = when (tab) {
                         FinancialToolTab.DEBTS -> if (activeDebtsCount > 0) {
                             val c = formatLocalizedDigits(activeDebtsCount.toString(), language)
@@ -2283,7 +2457,6 @@ internal fun DashboardFinancialToolsSection(
                             end = FinoraSpacing.x4
                         )
                     }
-                }
             }
         }
     }
