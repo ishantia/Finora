@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalance
@@ -40,6 +38,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.House
 import androidx.compose.material.icons.outlined.LocalGroceryStore
 import androidx.compose.material.icons.outlined.LocalHospital
@@ -2197,6 +2196,12 @@ internal fun DashboardFinancialToolsSection(
     val shapes = FinoraTheme.shapes
     val styles = FinoraTheme.textStyles
     val scheme = MaterialTheme.colorScheme
+    val layoutDirection = LocalLayoutDirection.current
+    val forwardChevron = if (layoutDirection == LayoutDirection.Rtl) {
+        Icons.Outlined.ChevronLeft
+    } else {
+        Icons.Outlined.ChevronRight
+    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -2205,71 +2210,89 @@ internal fun DashboardFinancialToolsSection(
         DashboardSectionHeader(
             title = if (isEn) "Smart Financial Tools" else "ابزارهای پیشرفته مالی"
         )
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x3)
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shapes.card),
+            shape = shapes.card,
+            color = surfaces.card,
+            contentColor = scheme.onSurface,
+            tonalElevation = 0.dp
         ) {
-            items(FinancialToolTab.entries, key = { it.key }) { tab ->
-                val subtitle = when (tab) {
-                    FinancialToolTab.DEBTS -> if (activeDebtsCount > 0) {
-                        val c = formatLocalizedDigits(activeDebtsCount.toString(), language)
-                        if (isEn) "$c active" else "$c مورد فعال"
-                    } else {
-                        if (isEn) "Loans & checks" else "قسط، چک، بدهی"
+            Column(modifier = Modifier.fillMaxWidth()) {
+                FinancialToolTab.entries.forEachIndexed { index, tab ->
+                    val subtitle = when (tab) {
+                        FinancialToolTab.DEBTS -> if (activeDebtsCount > 0) {
+                            val c = formatLocalizedDigits(activeDebtsCount.toString(), language)
+                            if (isEn) "$c active" else "$c مورد فعال"
+                        } else {
+                            if (isEn) "Loans & checks" else "قسط، چک، بدهی"
+                        }
+                        FinancialToolTab.ASSETS -> if (portfolioTotalValue > 0L) {
+                            if (hideBalances) "••••" else formatLocalizedAmount(portfolioTotalValue, currency, language)
+                        } else {
+                            if (isEn) "Gold, FX, crypto" else "طلا، سکه، ارز"
+                        }
+                        FinancialToolTab.RECURRING -> if (isEn) "Auto monthly" else "ثبت خودکار ماهانه"
+                        FinancialToolTab.SPLIT_BILL -> if (isEn) "Group trips" else "حساب دُنگ گروهی"
+                        FinancialToolTab.CATEGORIES -> if (isEn) "Custom icons" else "دسته و آیکون دلخواه"
                     }
-                    FinancialToolTab.ASSETS -> if (portfolioTotalValue > 0L) {
-                        if (hideBalances) "••••" else formatLocalizedAmount(portfolioTotalValue, currency, language)
-                    } else {
-                        if (isEn) "Gold, FX, crypto" else "طلا، سکه، ارز"
-                    }
-                    FinancialToolTab.RECURRING -> if (isEn) "Auto monthly" else "ثبت خودکار ماهانه"
-                    FinancialToolTab.SPLIT_BILL -> if (isEn) "Group trips" else "حساب دُنگ گروهی"
-                    FinancialToolTab.CATEGORIES -> if (isEn) "Custom icons" else "دسته و آیکون دلخواه"
-                }
-
-                Surface(
-                    shape = shapes.control,
-                    color = surfaces.card,
-                    contentColor = scheme.onSurface,
-                    tonalElevation = 0.dp,
-                    modifier = Modifier
-                        .width(148.dp)
-                        .clip(shapes.control)
-                        .dashboardClickable(onClick = { onOpenTool(tab) })
-                        .testTag("dashboard_tool_card_${tab.key}")
-                ) {
-                    Column(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 112.dp)
-                            .padding(FinoraSpacing.x3),
-                        verticalArrangement = Arrangement.spacedBy(FinoraSpacing.x2)
+                            .dashboardClickable(onClick = { onOpenTool(tab) })
+                            .testTag("dashboard_tool_card_${tab.key}")
+                            .heightIn(min = 64.dp)
+                            .padding(horizontal = FinoraSpacing.x4, vertical = FinoraSpacing.x2),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x3)
                     ) {
                         DashboardIconChip(
-                            icon = tab.icon,
+                            icon = dashboardToolIcon(tab),
                             tint = scheme.primary
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                             Text(
                                 text = if (isEn) tab.labelEn else tab.labelFa,
-                                style = styles.subhead.copy(fontWeight = FontWeight.SemiBold),
+                                style = styles.rowTitle,
                                 color = scheme.onSurface,
                                 maxLines = 1,
-                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = subtitle,
-                                style = styles.caption,
+                                style = styles.footnote,
                                 color = scheme.onSurfaceVariant,
-                                maxLines = 1,
-                                softWrap = false,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                        Icon(
+                            imageVector = forwardChevron,
+                            contentDescription = null,
+                            tint = scheme.onSurfaceVariant,
+                            modifier = Modifier.size(FinoraSpacing.iconSize)
+                        )
+                    }
+                    if (index < FinancialToolTab.entries.lastIndex) {
+                        DashboardInsetDivider(
+                            start = 64.dp,
+                            end = FinoraSpacing.x4
+                        )
                     }
                 }
             }
         }
     }
+}
+
+private fun dashboardToolIcon(tab: FinancialToolTab): ImageVector = when (tab) {
+    FinancialToolTab.DEBTS -> Icons.Outlined.ReceiptLong
+    FinancialToolTab.ASSETS -> Icons.Outlined.TrendingUp
+    FinancialToolTab.RECURRING -> Icons.Outlined.Repeat
+    FinancialToolTab.SPLIT_BILL -> Icons.Outlined.Groups
+    FinancialToolTab.CATEGORIES -> Icons.Outlined.Category
 }
