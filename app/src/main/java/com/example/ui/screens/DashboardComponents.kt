@@ -71,7 +71,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -119,6 +118,30 @@ import kotlin.math.abs
 // Dashboard components — Apple Wallet-first overview building blocks.
 // Opaque Finora surfaces, emerald/gold identity, RTL-aware and masked.
 // =========================================================================
+
+private val PERSIAN_MONTH_NAMES_EN = listOf(
+    "Farvardin", "Ordibehesht", "Khordad",
+    "Tir", "Mordad", "Shahrivar",
+    "Mehr", "Aban", "Azar",
+    "Dey", "Bahman", "Esfand"
+)
+
+private fun localizedYearMonthTitle(yearMonth: String, language: AppLanguage): String {
+    if (language != AppLanguage.EN) return PersianCalendarUtils.formatYearMonthTitle(yearMonth)
+    val parts = yearMonth.split("-")
+    if (parts.size != 2) return yearMonth
+    val year = parts[0].toIntOrNull() ?: return yearMonth
+    val month = parts[1].toIntOrNull() ?: return yearMonth
+    val monthName = PERSIAN_MONTH_NAMES_EN.getOrElse(month - 1) { PERSIAN_MONTH_NAMES_EN[0] }
+    return "$monthName $year"
+}
+
+private fun localizedShortJalaliDate(epochMillis: Long, language: AppLanguage): String {
+    val date = PersianCalendarUtils.epochMillisToJalali(epochMillis)
+    if (language != AppLanguage.EN) return date.formatShort()
+    val monthName = PERSIAN_MONTH_NAMES_EN.getOrElse(date.month - 1) { PERSIAN_MONTH_NAMES_EN[0] }
+    return "${date.day} $monthName"
+}
 
 @Composable
 internal fun DashboardGreetingHeader(
@@ -230,11 +253,11 @@ internal fun DashboardMonthBar(
     val isCurrentMonth = yearMonth == PersianCalendarUtils.currentYearMonthKey()
 
     FinoraMonthSelector(
-        monthLabel = PersianCalendarUtils.formatYearMonthTitle(yearMonth),
+        monthLabel = localizedYearMonthTitle(yearMonth, language),
         onPreviousMonth = onPreviousMonth,
         onNextMonth = onNextMonth,
-        previousContentDescription = stringResource(R.string.previous_month_cd),
-        nextContentDescription = stringResource(R.string.next_month_cd),
+        previousContentDescription = if (isEn) "Previous month" else "ماه قبل",
+        nextContentDescription = if (isEn) "Next month" else "ماه بعد",
         modifier = modifier,
         onJumpToCurrentMonth = if (isCurrentMonth) null else onJumpToCurrentMonth,
         jumpContentDescription = if (isCurrentMonth) {
@@ -540,7 +563,7 @@ internal fun DashboardBudgetAlertBanner(
                         text = primaryAlert.title,
                         style = styles.rowTitle,
                         color = scheme.onSurface,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
@@ -564,7 +587,7 @@ internal fun DashboardBudgetAlertBanner(
                     text = primaryAlert.message,
                     style = styles.footnote,
                     color = scheme.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -892,6 +915,15 @@ internal fun DashboardRecentTransactionsSection(
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
+    val language = LocalAppLanguage.current
+    val isEn = language == AppLanguage.EN
+    val emptyTitle = if (isEn) "No transactions yet" else "هنوز تراکنشی ثبت نشده است"
+    val emptyMessage = if (isEn) {
+        "Add your first income or expense to build your charts and monthly report."
+    } else {
+        "اولین درآمد یا هزینه خود را ثبت کنید تا نمودارها و گزارش ماهانه شما ساخته شود."
+    }
+    val emptyAction = if (isEn) "Add transaction" else "ثبت تراکنش"
     val surfaces = FinoraTheme.surfaces
     val shapes = FinoraTheme.shapes
     val scheme = MaterialTheme.colorScheme
@@ -915,13 +947,13 @@ internal fun DashboardRecentTransactionsSection(
                 tonalElevation = 0.dp
             ) {
                 FinoraEmptyState(
-                    title = stringResource(R.string.no_transactions_title),
-                    message = stringResource(R.string.no_transactions_subtitle),
+                    title = emptyTitle,
+                    message = emptyMessage,
                     icon = Icons.Rounded.ReceiptLong,
                     modifier = Modifier.fillMaxWidth(),
                     action = {
                         FinoraPrimaryButton(
-                            text = stringResource(R.string.add_transaction),
+                            text = emptyAction,
                             onClick = onAddTransaction,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -980,6 +1012,7 @@ private fun DashboardTransactionRow(
     val styles = FinoraTheme.textStyles
     val scheme = MaterialTheme.colorScheme
     val language = LocalAppLanguage.current
+    val isEn = language == AppLanguage.EN
     val isIncome = transaction.parsedType() == TransactionType.INCOME
     val amountColor = if (isIncome) financeColors.income else financeColors.expense
     val signedAmount = if (isIncome) transaction.amount else -transaction.amount
@@ -990,7 +1023,7 @@ private fun DashboardTransactionRow(
         includeSign = true,
         masked = hideBalances
     )
-    val dateText = PersianCalendarUtils.epochMillisToJalali(transaction.dateEpochMillis).formatShort()
+    val dateText = localizedShortJalaliDate(transaction.dateEpochMillis, language)
     val subtitle = buildString {
         append(category.localizedName(language))
         if (account != null) {
@@ -1055,7 +1088,7 @@ private fun DashboardTransactionRow(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Repeat,
-                            contentDescription = stringResource(R.string.recurring_label),
+                            contentDescription = if (isEn) "Recurring monthly transaction" else "تراکنش تکراری ماهانه",
                             tint = scheme.onTertiaryContainer,
                             modifier = Modifier
                                 .padding(horizontal = 5.dp, vertical = 2.dp)
@@ -1068,7 +1101,7 @@ private fun DashboardTransactionRow(
                 text = subtitle,
                 style = styles.footnote,
                 color = scheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -1102,7 +1135,8 @@ internal fun DashboardOverallBudgetCard(
     val language = LocalAppLanguage.current
     val hideBalances = LocalHideBalances.current
     val isEn = language == AppLanguage.EN
-    val monthTitle = PersianCalendarUtils.formatYearMonthTitle(yearMonth)
+    val monthTitle = localizedYearMonthTitle(yearMonth, language)
+    val budgetTitle = if (isEn) "Monthly Budget Cap" else "سقف کل بودجه ماهانه"
     val budget = status.budget
 
     if (budget == null) {
@@ -1149,7 +1183,7 @@ internal fun DashboardOverallBudgetCard(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = stringResource(R.string.overall_budget_title),
+                            text = budgetTitle,
                             style = styles.headline,
                             color = scheme.onSurface,
                             maxLines = 2,
@@ -1169,7 +1203,7 @@ internal fun DashboardOverallBudgetCard(
                     }
                 }
                 FinoraSecondaryButton(
-                    text = stringResource(R.string.set_overall_budget),
+                    text = if (isEn) "Set Monthly Budget" else "تعیین سقف بودجه ماهانه",
                     onClick = onEditClick,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1261,7 +1295,7 @@ internal fun DashboardOverallBudgetCard(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(R.string.overall_budget_title),
+                        text = budgetTitle,
                         style = styles.headline,
                         color = scheme.onSurface,
                         maxLines = 2,
@@ -1283,7 +1317,7 @@ internal fun DashboardOverallBudgetCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Edit,
-                        contentDescription = stringResource(R.string.edit_overall_budget),
+                        contentDescription = if (isEn) "Edit monthly budget" else "ویرایش سقف بودجه",
                         tint = scheme.onSurfaceVariant,
                         modifier = Modifier.size(FinoraSpacing.iconSize)
                     )
@@ -1294,7 +1328,11 @@ internal fun DashboardOverallBudgetCard(
                 progressRatio = status.progressRatio,
                 thresholdRatio = warningThresholdPercent / 100f,
                 progressColor = statusColor,
-                trackColor = surfaces.grouped,
+                trackColor = blendOpaque(
+                    over = scheme.onSurfaceVariant,
+                    under = surfaces.card,
+                    fraction = if (surfaces.isDark) 0.20f else 0.12f
+                ),
                 markerColor = blendOpaque(
                     over = scheme.onSurfaceVariant,
                     under = surfaces.card,
@@ -1839,7 +1877,9 @@ private fun SavingsGoalRow(
                 .height(7.dp)
                 .clip(CircleShape),
             color = accent,
-            trackColor = trackColor
+            trackColor = trackColor,
+            gapSize = 0.dp,
+            drawStopIndicator = {}
         )
         Row(
             modifier = Modifier

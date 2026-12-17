@@ -149,6 +149,19 @@ class DashboardScreenshotTest {
     }
 
     @Test
+    @Config(sdk = [36], qualifiers = "w390dp-h2500dp-xhdpi")
+    fun emptyMaskedLightEnglish() {
+        capture(
+            name = "dashboard_en_light_empty_masked_full",
+            language = AppLanguage.EN,
+            darkTheme = false,
+            scenario = DashboardPreviewScenario.EMPTY_MASKED,
+            hideBalances = true,
+            split = true
+        )
+    }
+
+    @Test
     @Config(sdk = [36], qualifiers = "w390dp-h3000dp-xhdpi")
     fun overBudgetDarkEnglish() {
         capture(
@@ -167,6 +180,20 @@ class DashboardScreenshotTest {
         capture(
             name = "dashboard_fa_light_large_font_full",
             language = AppLanguage.FA,
+            darkTheme = false,
+            scenario = DashboardPreviewScenario.POPULATED,
+            hideBalances = false,
+            split = true,
+            fontScale = 1.3f
+        )
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w390dp-h3000dp-xhdpi")
+    fun largeFontLightEnglish() {
+        capture(
+            name = "dashboard_en_light_large_font_full",
+            language = AppLanguage.EN,
             darkTheme = false,
             scenario = DashboardPreviewScenario.POPULATED,
             hideBalances = false,
