@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.ReportProblem
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.outlined.TrackChanges
 import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.Visibility
@@ -78,12 +79,16 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.SavingsGoal
 import com.example.model.AccountWithBalance
@@ -97,7 +102,6 @@ import com.example.model.OverallBudgetStatus
 import com.example.model.TransactionType
 import com.example.ui.components.DeleteConfirmationDialog
 import com.example.ui.components.FinoraEmptyState
-import com.example.ui.components.FinoraMonthSelector
 import com.example.ui.components.FinoraStatusBadge
 import com.example.ui.components.FinoraStatusTone
 import com.example.ui.components.parseHexColor
@@ -114,6 +118,7 @@ import com.example.util.formatLocalizedAmount
 import com.example.util.formatLocalizedDigits
 import com.example.util.localizedName
 import com.example.util.localizedLabel
+import com.example.util.localizedSymbol
 import com.example.viewmodel.FinanceUiState
 import kotlin.math.abs
 
@@ -130,12 +135,13 @@ import kotlin.math.abs
 private fun Modifier.dashboardClickable(
     onClick: () -> Unit,
     enabled: Boolean = true,
-    role: Role? = Role.Button
+    role: Role? = Role.Button,
+    pressedOverlay: Color? = null
 ): Modifier {
     val surfaces = FinoraTheme.surfaces
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val overlay = if (surfaces.isDark) {
+    val overlay = pressedOverlay ?: if (surfaces.isDark) {
         Color.White.copy(alpha = 0.08f)
     } else {
         Color.Black.copy(alpha = 0.06f)
@@ -154,6 +160,50 @@ private fun Modifier.dashboardClickable(
                 drawRect(color = overlay)
             }
         }
+}
+
+@Composable
+private fun DashboardIconChip(
+    icon: ImageVector,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    containerColor: Color? = null,
+    iconSize: Dp = 20.dp
+) {
+    val surfaces = FinoraTheme.surfaces
+    val shapes = FinoraTheme.shapes
+    val background = containerColor ?: blendOpaque(
+        over = tint,
+        under = surfaces.card,
+        fraction = if (surfaces.isDark) 0.20f else 0.12f
+    )
+    Box(
+        modifier = modifier
+            .size(36.dp)
+            .clip(shapes.compact)
+            .background(background),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(iconSize)
+        )
+    }
+}
+
+@Composable
+private fun DashboardInsetDivider(
+    start: Dp,
+    end: Dp = 0.dp,
+    modifier: Modifier = Modifier
+) {
+    HorizontalDivider(
+        modifier = modifier.padding(start = start, end = end),
+        thickness = FinoraSpacing.hairline,
+        color = FinoraTheme.surfaces.hairline
+    )
 }
 
 @Composable
@@ -315,46 +365,38 @@ internal fun DashboardGreetingHeader(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Surface(
-            shape = CircleShape,
-            color = scheme.primaryContainer,
-            contentColor = scheme.onPrimaryContainer,
-            tonalElevation = 0.dp
-        ) {
-            DashboardIconButton(
-                icon = Icons.Outlined.PieChart,
-                contentDescription = strings.visualPieTitle,
-                onClick = onOpenVisualPieReport,
-                tint = scheme.primary,
-                iconSize = 22.dp,
-                modifier = Modifier.testTag("dashboard_open_visual_pie_button")
-            )
-        }
         Row(
             modifier = Modifier
-                .clip(CircleShape)
-                .background(scheme.tertiaryContainer)
+                .heightIn(min = FinoraSpacing.touchTarget)
+                .clip(shapes.control)
                 .dashboardClickable(onClick = onOpenReports)
-                .heightIn(min = 44.dp)
-                .padding(horizontal = 10.dp),
+                .padding(horizontal = FinoraSpacing.x1),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Icon(
                 imageVector = Icons.Outlined.TrendingUp,
                 contentDescription = null,
-                tint = scheme.onTertiaryContainer,
+                tint = scheme.primary,
                 modifier = Modifier.size(15.dp)
             )
             Text(
                 text = "${strings.savingsBadgePrefix} $savingsPct$pctSym",
                 style = styles.caption.copy(fontWeight = FontWeight.SemiBold),
-                color = scheme.onTertiaryContainer,
+                color = scheme.onSurfaceVariant,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
         }
+        DashboardIconButton(
+            icon = Icons.Outlined.PieChart,
+            contentDescription = strings.visualPieTitle,
+            onClick = onOpenVisualPieReport,
+            tint = scheme.onSurfaceVariant,
+            iconSize = 22.dp,
+            modifier = Modifier.testTag("dashboard_open_visual_pie_button")
+        )
     }
 }
 
@@ -369,26 +411,59 @@ internal fun DashboardMonthBar(
     val language = LocalAppLanguage.current
     val isEn = language == AppLanguage.EN
     val isCurrentMonth = yearMonth == PersianCalendarUtils.currentYearMonthKey()
+    val scheme = MaterialTheme.colorScheme
+    val styles = FinoraTheme.textStyles
+    val layoutDirection = LocalLayoutDirection.current
+    val previousIcon = if (layoutDirection == LayoutDirection.Rtl) {
+        Icons.Outlined.ChevronRight
+    } else {
+        Icons.Outlined.ChevronLeft
+    }
+    val nextIcon = if (layoutDirection == LayoutDirection.Rtl) {
+        Icons.Outlined.ChevronLeft
+    } else {
+        Icons.Outlined.ChevronRight
+    }
 
-    FinoraMonthSelector(
-        monthLabel = localizedYearMonthTitle(yearMonth, language),
-        onPreviousMonth = onPreviousMonth,
-        onNextMonth = onNextMonth,
-        previousContentDescription = if (isEn) "Previous month" else "ماه قبل",
-        nextContentDescription = if (isEn) "Next month" else "ماه بعد",
-        modifier = modifier,
-        onJumpToCurrentMonth = if (isCurrentMonth) null else onJumpToCurrentMonth,
-        jumpContentDescription = if (isCurrentMonth) {
-            null
-        } else if (isEn) {
-            "Back to this month"
-        } else {
-            "برگشت به این ماه"
-        },
-        previousModifier = Modifier.testTag("month_previous_button"),
-        jumpModifier = Modifier.testTag("month_jump_today_button"),
-        nextModifier = Modifier.testTag("month_next_button")
-    )
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = FinoraSpacing.touchTarget),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        DashboardIconButton(
+            icon = previousIcon,
+            contentDescription = if (isEn) "Previous month" else "ماه قبل",
+            onClick = onPreviousMonth,
+            tint = scheme.primary,
+            modifier = Modifier.testTag("month_previous_button")
+        )
+        Text(
+            text = localizedYearMonthTitle(yearMonth, language),
+            style = styles.rowTitle,
+            color = scheme.onSurface,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (!isCurrentMonth) {
+            DashboardIconButton(
+                icon = Icons.Outlined.Today,
+                contentDescription = if (isEn) "Back to this month" else "برگشت به این ماه",
+                onClick = onJumpToCurrentMonth,
+                tint = scheme.primary,
+                modifier = Modifier.testTag("month_jump_today_button")
+            )
+        }
+        DashboardIconButton(
+            icon = nextIcon,
+            contentDescription = if (isEn) "Next month" else "ماه بعد",
+            onClick = onNextMonth,
+            tint = scheme.primary,
+            modifier = Modifier.testTag("month_next_button")
+        )
+    }
 }
 
 @Composable
@@ -417,12 +492,18 @@ internal fun DashboardBalanceHero(
     } else {
         "Net: ${formatLocalizedAmount(state.monthlyReport.netBalance, state.currency, language, includeSign = true)}"
     }
-    val tileColor = blendOpaque(over = Color.White, under = financeColors.heroMid, fraction = 0.10f)
+    val heroColor = financeColors.heroMid
     val totalText = formatLocalizedAmount(
         amount = state.totalNetBalance,
         currency = state.currency,
         language = language,
         masked = hideBalances
+    )
+    val balanceText = buildHeroBalanceText(
+        amountText = totalText,
+        currency = state.currency,
+        language = language,
+        currencyColor = Color.White.copy(alpha = 0.72f)
     )
     val incomeText = formatLocalizedAmount(
         amount = state.monthlyReport.totalIncome,
@@ -440,21 +521,12 @@ internal fun DashboardBalanceHero(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shapes.hero)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        financeColors.heroStart,
-                        financeColors.heroMid,
-                        financeColors.heroEnd
-                    )
-                )
+            .clip(shapes.card)
+            .background(heroColor)
+            .dashboardClickable(
+                onClick = onOpenReports,
+                pressedOverlay = Color.White.copy(alpha = 0.08f)
             )
-            .border(
-                BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-                shapes.hero
-            )
-            .dashboardClickable(onClick = onOpenReports)
             .padding(horizontal = FinoraSpacing.x5, vertical = FinoraSpacing.x4)
     ) {
         Row(
@@ -478,41 +550,44 @@ internal fun DashboardBalanceHero(
             )
         }
         Text(
-            text = totalText,
-            style = styles.largeTitle.copy(fontWeight = FontWeight.SemiBold),
+            text = balanceText,
+            style = styles.largeTitle.copy(
+                fontSize = 34.sp,
+                lineHeight = 40.sp,
+                fontWeight = FontWeight.SemiBold
+            ),
             color = Color.White,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
         Spacer(modifier = Modifier.height(FinoraSpacing.x4))
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min),
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x3)
         ) {
-            HeroMetricTile(
+            HeroMetricColumn(
                 label = strings.monthIncomeLabel,
                 amountText = incomeText,
                 icon = Icons.Outlined.ArrowDownward,
                 iconTint = Color(0xFF8CF7B8),
-                containerColor = tileColor,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
+                modifier = Modifier.weight(1f)
             )
-            HeroMetricTile(
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(40.dp)
+                    .background(Color.White.copy(alpha = 0.14f))
+            )
+            HeroMetricColumn(
                 label = strings.monthExpenseLabel,
                 amountText = expenseText,
                 icon = Icons.Outlined.ArrowUpward,
                 iconTint = Color(0xFFFFB2A8),
-                containerColor = tileColor,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
+                modifier = Modifier.weight(1f)
             )
         }
-        Spacer(modifier = Modifier.height(FinoraSpacing.x3))
+        Spacer(modifier = Modifier.height(FinoraSpacing.x4))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -528,7 +603,7 @@ internal fun DashboardBalanceHero(
                 text = netText,
                 style = styles.footnote.copy(fontWeight = FontWeight.SemiBold),
                 color = financeColors.heroGold,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
@@ -543,53 +618,85 @@ internal fun DashboardBalanceHero(
 }
 
 @Composable
-private fun HeroMetricTile(
+private fun HeroMetricColumn(
     label: String,
     amountText: String,
     icon: ImageVector,
     iconTint: Color,
-    containerColor: Color,
     modifier: Modifier = Modifier
 ) {
-    val shapes = FinoraTheme.shapes
     val styles = FinoraTheme.textStyles
-    Surface(
+    Column(
         modifier = modifier,
-        shape = shapes.control,
-        color = containerColor,
-        contentColor = Color.White,
-        tonalElevation = 0.dp
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = FinoraSpacing.x3, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(FinoraSpacing.x1)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = label,
-                    style = styles.caption,
-                    color = Color.White.copy(alpha = 0.78f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(15.dp)
+            )
             Text(
-                text = amountText,
-                style = styles.subhead.copy(fontWeight = FontWeight.SemiBold),
-                color = Color.White,
+                text = label,
+                style = styles.caption,
+                color = Color.White.copy(alpha = 0.76f),
                 maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Text(
+            text = amountText,
+            style = styles.subhead.copy(fontWeight = FontWeight.SemiBold),
+            color = Color.White,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+private fun buildHeroBalanceText(
+    amountText: String,
+    currency: CurrencyUnit,
+    language: AppLanguage,
+    currencyColor: Color
+): AnnotatedString {
+    val symbol = currency.localizedSymbol(language)
+    val symbolRange: IntRange? = if (symbol.isBlank()) {
+        null
+    } else {
+        val signLength = amountText.takeWhile { it == '−' || it == '+' }.length
+        val body = amountText.drop(signLength)
+        when {
+            body.startsWith(symbol) -> signLength until (signLength + symbol.length)
+            amountText.endsWith(symbol) -> {
+                val symbolStart = amountText.length - symbol.length
+                val start = if (symbolStart > 0 && amountText[symbolStart - 1] == ' ') {
+                    symbolStart - 1
+                } else {
+                    symbolStart
+                }
+                start until amountText.length
+            }
+            else -> null
+        }
+    }
+    return buildAnnotatedString {
+        append(amountText)
+        if (symbolRange != null) {
+            addStyle(
+                SpanStyle(
+                    color = currencyColor,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                symbolRange.first,
+                symbolRange.last + 1
             )
         }
     }
@@ -829,7 +936,7 @@ private fun DashboardSectionHeader(
     ) {
         Text(
             text = title,
-            style = styles.headline,
+            style = styles.metric,
             color = scheme.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -1068,7 +1175,7 @@ internal fun DashboardRecentTransactionsSection(
         } else {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = shapes.grouped,
+                shape = shapes.card,
                 color = surfaces.card,
                 contentColor = scheme.onSurface,
                 tonalElevation = 0.dp
@@ -1083,13 +1190,9 @@ internal fun DashboardRecentTransactionsSection(
                             onClick = { onTransactionClick(transaction) }
                         )
                         if (index < transactions.lastIndex) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(
-                                    start = 68.dp,
-                                    end = FinoraSpacing.gutter
-                                ),
-                                thickness = FinoraSpacing.hairline,
-                                color = surfaces.hairline
+                            DashboardInsetDivider(
+                                start = 64.dp,
+                                end = FinoraSpacing.gutter
                             )
                         }
                     }
@@ -1110,8 +1213,6 @@ private fun DashboardTransactionRow(
 ) {
     val category = CategoryCatalog.byId(transaction.categoryId)
     val financeColors = LocalFinanceColors.current
-    val surfaces = FinoraTheme.surfaces
-    val shapes = FinoraTheme.shapes
     val styles = FinoraTheme.textStyles
     val scheme = MaterialTheme.colorScheme
     val language = LocalAppLanguage.current
@@ -1136,11 +1237,6 @@ private fun DashboardTransactionRow(
         append(" • ")
         append(dateText)
     }
-    val iconContainer = blendOpaque(
-        over = category.color,
-        under = surfaces.card,
-        fraction = if (surfaces.isDark) 0.22f else 0.14f
-    )
     // At large font scales the inline amount squeezes the title/subtitle column,
     // so the amount moves below the text instead of truncating labels.
     val stackAmount = LocalDensity.current.fontScale >= 1.2f
@@ -1154,20 +1250,10 @@ private fun DashboardTransactionRow(
             .padding(horizontal = FinoraSpacing.gutter, vertical = FinoraSpacing.x3),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(shapes.compact)
-                .background(iconContainer),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = category.icon,
-                contentDescription = null,
-                tint = category.color,
-                modifier = Modifier.size(20.dp)
-            )
-        }
+        DashboardIconChip(
+            icon = category.icon,
+            tint = category.color
+        )
         Spacer(modifier = Modifier.width(FinoraSpacing.x3))
         Column(
             modifier = Modifier.weight(1f),
@@ -1267,7 +1353,6 @@ internal fun DashboardOverallBudgetCard(
             shape = shapes.card,
             color = surfaces.card,
             contentColor = scheme.onSurface,
-            border = BorderStroke(1.dp, surfaces.hairline),
             tonalElevation = 0.dp
         ) {
             Column(
@@ -1281,26 +1366,10 @@ internal fun DashboardOverallBudgetCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x3)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(shapes.compact)
-                            .background(
-                                blendOpaque(
-                                    over = scheme.primary,
-                                    under = surfaces.card,
-                                    fraction = if (surfaces.isDark) 0.24f else 0.10f
-                                )
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.TrackChanges,
-                            contentDescription = null,
-                            tint = scheme.primary,
-                            modifier = Modifier.size(FinoraSpacing.iconSize)
-                        )
-                    }
+                    DashboardIconChip(
+                        icon = Icons.Outlined.TrackChanges,
+                        tint = scheme.primary
+                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = budgetTitle,
@@ -1367,16 +1436,6 @@ internal fun DashboardOverallBudgetCard(
     val remainingText = formatLocalizedAmount(status.remainingAmount, currency, language, masked = hideBalances)
     val overText = formatLocalizedAmount(abs(status.remainingAmount), currency, language, masked = hideBalances)
     val dailyText = formatLocalizedAmount(status.dailySafeAllowance, currency, language, masked = hideBalances)
-    val rimColor = if (status.severity == BudgetAlertSeverity.SAFE) {
-        surfaces.hairline
-    } else {
-        blendOpaque(over = statusColor, under = surfaces.card, fraction = 0.55f)
-    }
-    val iconContainer = blendOpaque(
-        over = statusColor,
-        under = surfaces.card,
-        fraction = if (surfaces.isDark) 0.24f else 0.12f
-    )
 
     Surface(
         modifier = modifier
@@ -1387,7 +1446,6 @@ internal fun DashboardOverallBudgetCard(
         shape = shapes.card,
         color = surfaces.card,
         contentColor = scheme.onSurface,
-        border = BorderStroke(1.dp, rimColor),
         tonalElevation = 0.dp
     ) {
         Column(
@@ -1401,20 +1459,10 @@ internal fun DashboardOverallBudgetCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x3)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(shapes.compact)
-                        .background(iconContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.TrackChanges,
-                        contentDescription = null,
-                        tint = statusColor,
-                        modifier = Modifier.size(FinoraSpacing.iconSize)
-                    )
-                }
+                DashboardIconChip(
+                    icon = Icons.Outlined.TrackChanges,
+                    tint = statusColor
+                )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = budgetTitle,
@@ -1696,7 +1744,6 @@ internal fun DashboardSavingsGoalsSection(
         shape = shapes.card,
         color = surfaces.card,
         contentColor = scheme.onSurface,
-        border = BorderStroke(1.dp, surfaces.hairline),
         tonalElevation = 0.dp
     ) {
         Column(
@@ -1710,26 +1757,10 @@ internal fun DashboardSavingsGoalsSection(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x2)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(shapes.compact)
-                        .background(
-                            blendOpaque(
-                                over = scheme.primary,
-                                under = surfaces.card,
-                                fraction = if (surfaces.isDark) 0.24f else 0.10f
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Savings,
-                        contentDescription = null,
-                        tint = scheme.primary,
-                        modifier = Modifier.size(FinoraSpacing.iconSize)
-                    )
-                }
+                DashboardIconChip(
+                    icon = Icons.Outlined.Savings,
+                    tint = scheme.primary
+                )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (isEn) "Savings Goals" else "اهداف پس‌انداز",
@@ -1801,11 +1832,7 @@ internal fun DashboardSavingsGoalsSection(
                         onDeleteClick = { pendingDeleteGoal = goal }
                     )
                     if (index < goals.lastIndex) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 48.dp),
-                            thickness = FinoraSpacing.hairline,
-                            color = surfaces.hairline
-                        )
+                        DashboardInsetDivider(start = 48.dp)
                     }
                 }
             }
@@ -1907,20 +1934,10 @@ private fun SavingsGoalRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x3)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(shapes.compact)
-                    .background(accentContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Flag,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            DashboardIconChip(
+                icon = Icons.Outlined.Flag,
+                tint = accent
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2044,11 +2061,6 @@ internal fun DashboardRecurringBillsCard(
     val totalText = formatLocalizedAmount(totalRecurring, currency, language, masked = hideBalances)
     val countText = formatLocalizedDigits(recurringExpenses.size.toString(), language)
     val accent = scheme.tertiary
-    val accentContainer = blendOpaque(
-        over = accent,
-        under = surfaces.card,
-        fraction = if (surfaces.isDark) 0.24f else 0.12f
-    )
     val visibleItems = recurringExpenses.take(4)
 
     Surface(
@@ -2058,7 +2070,6 @@ internal fun DashboardRecurringBillsCard(
         shape = shapes.card,
         color = surfaces.card,
         contentColor = scheme.onSurface,
-        border = BorderStroke(1.dp, surfaces.hairline),
         tonalElevation = 0.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -2074,20 +2085,10 @@ internal fun DashboardRecurringBillsCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x3)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(shapes.compact)
-                        .background(accentContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Repeat,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(FinoraSpacing.iconSize)
-                    )
-                }
+                DashboardIconChip(
+                    icon = Icons.Outlined.Repeat,
+                    tint = accent
+                )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (isEn) "Recurring Bills & Subscriptions" else "قبض‌ها و اشتراک‌های دوره‌ای",
@@ -2162,17 +2163,10 @@ private fun RecurringBillRow(
     onClick: () -> Unit,
     showDivider: Boolean
 ) {
-    val surfaces = FinoraTheme.surfaces
-    val shapes = FinoraTheme.shapes
     val styles = FinoraTheme.textStyles
     val scheme = MaterialTheme.colorScheme
     val financeColors = LocalFinanceColors.current
     val category = CategoryCatalog.byId(transaction.categoryId)
-    val iconContainer = blendOpaque(
-        over = category.color,
-        under = surfaces.card,
-        fraction = if (surfaces.isDark) 0.22f else 0.12f
-    )
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -2185,20 +2179,10 @@ private fun RecurringBillRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(FinoraSpacing.x3)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(shapes.compact)
-                    .background(iconContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = category.icon,
-                    contentDescription = null,
-                    tint = category.color,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            DashboardIconChip(
+                icon = category.icon,
+                tint = category.color
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = transaction.title,
@@ -2230,10 +2214,9 @@ private fun RecurringBillRow(
             )
         }
         if (showDivider) {
-            HorizontalDivider(
-                modifier = Modifier.padding(start = 60.dp, end = FinoraSpacing.x4),
-                thickness = FinoraSpacing.hairline,
-                color = surfaces.hairline
+            DashboardInsetDivider(
+                start = 64.dp,
+                end = FinoraSpacing.x4
             )
         }
     }
@@ -2256,11 +2239,6 @@ internal fun DashboardFinancialToolsSection(
     val shapes = FinoraTheme.shapes
     val styles = FinoraTheme.textStyles
     val scheme = MaterialTheme.colorScheme
-    val iconContainer = blendOpaque(
-        over = scheme.primary,
-        under = surfaces.card,
-        fraction = if (surfaces.isDark) 0.24f else 0.10f
-    )
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -2295,7 +2273,6 @@ internal fun DashboardFinancialToolsSection(
                     shape = shapes.control,
                     color = surfaces.card,
                     contentColor = scheme.onSurface,
-                    border = BorderStroke(1.dp, surfaces.hairline),
                     tonalElevation = 0.dp,
                     modifier = Modifier
                         .width(148.dp)
@@ -2310,20 +2287,10 @@ internal fun DashboardFinancialToolsSection(
                             .padding(FinoraSpacing.x3),
                         verticalArrangement = Arrangement.spacedBy(FinoraSpacing.x2)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(shapes.compact)
-                                .background(iconContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = null,
-                                tint = scheme.primary,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
+                        DashboardIconChip(
+                            icon = tab.icon,
+                            tint = scheme.primary
+                        )
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = if (isEn) tab.labelEn else tab.labelFa,
