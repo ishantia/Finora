@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.sp
 
 // =========================================================================
 // Finora Design Tokens — Apple-native foundation
-// Foundation layer only: no screen consumes these tokens yet.
+// Shared design tokens used by the app shell and production Compose components.
 // Content surfaces are opaque; Liquid Glass is intentionally absent.
 // =========================================================================
 
@@ -47,12 +47,12 @@ object FinoraSpacing {
 }
 
 object FinoraRadius {
-    val compact: Dp = 10.dp
-    val control: Dp = 14.dp
+    val compact: Dp = 8.dp
+    val control: Dp = 12.dp
     val grouped: Dp = 16.dp
-    val card: Dp = 20.dp
-    val sheet: Dp = 28.dp
-    val hero: Dp = 28.dp
+    val card: Dp = 16.dp
+    val sheet: Dp = 24.dp
+    val hero: Dp = 20.dp
 }
 
 @Immutable
@@ -75,12 +75,12 @@ fun finoraShapesFor(cornerStyle: CornerStyle): FinoraShapes = when (cornerStyle)
         hero = RoundedCornerShape(FinoraRadius.hero)
     )
     CornerStyle.SOFT -> FinoraShapes(
-        compact = RoundedCornerShape(12.dp),
-        control = RoundedCornerShape(18.dp),
-        grouped = RoundedCornerShape(22.dp),
-        card = RoundedCornerShape(26.dp),
-        sheet = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        hero = RoundedCornerShape(32.dp)
+        compact = RoundedCornerShape(10.dp),
+        control = RoundedCornerShape(16.dp),
+        grouped = RoundedCornerShape(20.dp),
+        card = RoundedCornerShape(22.dp),
+        sheet = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+        hero = RoundedCornerShape(24.dp)
     )
     CornerStyle.SHARP -> FinoraShapes(
         compact = RoundedCornerShape(4.dp),
@@ -88,7 +88,7 @@ fun finoraShapesFor(cornerStyle: CornerStyle): FinoraShapes = when (cornerStyle)
         grouped = RoundedCornerShape(8.dp),
         card = RoundedCornerShape(10.dp),
         sheet = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-        hero = RoundedCornerShape(16.dp)
+        hero = RoundedCornerShape(12.dp)
     )
 }
 
@@ -272,8 +272,8 @@ fun finoraTextStyles(base: Typography = Typography): FinoraTextStyles = FinoraTe
         fontWeight = FontWeight.Medium
     ),
     sectionTitle = base.titleSmall.copy(
-        fontSize = 15.sp,
-        lineHeight = 20.sp,
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
         fontWeight = FontWeight.SemiBold
     ),
     rowTitle = base.bodyLarge.copy(
@@ -317,8 +317,8 @@ fun finoraTextStyles(base: Typography = Typography): FinoraTextStyles = FinoraTe
         fontWeight = FontWeight.SemiBold
     ),
     metricLarge = base.displayMedium.copy(
-        fontSize = 30.sp,
-        lineHeight = 36.sp,
+        fontSize = 36.sp,
+        lineHeight = 42.sp,
         fontWeight = FontWeight.SemiBold
     ),
     button = base.bodyLarge.copy(

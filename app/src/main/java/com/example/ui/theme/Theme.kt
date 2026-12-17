@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -125,7 +124,7 @@ private val BaseDarkColorScheme = darkColorScheme(
     onErrorContainer = DarkCoralOnErrorContainer
 )
 
-private fun buildColorScheme(palette: AppThemePalette, darkTheme: Boolean): ColorScheme {
+private fun buildPaletteColorScheme(palette: AppThemePalette, darkTheme: Boolean): ColorScheme {
     val base = if (darkTheme) BaseDarkColorScheme else BaseLightColorScheme
     val paletteScheme = when (palette) {
         AppThemePalette.FINORA_EMERALD -> base
@@ -241,18 +240,27 @@ private fun buildColorScheme(palette: AppThemePalette, darkTheme: Boolean): Colo
         }
     }
 
-    return paletteScheme.copy(
-        background = if (darkTheme) Color(0xFF0D1420) else Color(0xFFF0F3FA),
-        surface = if (darkTheme) Color(0xFF202C40).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.82f),
-        surfaceVariant = if (darkTheme) Color(0xFF28354B).copy(alpha = 0.74f) else Color(0xFFF9FBFF).copy(alpha = 0.72f),
-        surfaceContainerLowest = if (darkTheme) Color(0xFF1D293B).copy(alpha = 0.82f) else Color.White.copy(alpha = 0.82f),
-        surfaceContainerLow = if (darkTheme) Color(0xFF25334A).copy(alpha = 0.72f) else Color(0xFFF9FBFF).copy(alpha = 0.70f),
-        surfaceContainer = if (darkTheme) Color(0xFF2C3B52).copy(alpha = 0.68f) else Color(0xFFE7ECF5).copy(alpha = 0.66f),
-        surfaceContainerHigh = if (darkTheme) Color(0xFF34445C).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.78f),
-        outline = if (darkTheme) Color(0xFFDFE8F7).copy(alpha = 0.24f) else Color(0xFF71809A).copy(alpha = 0.36f),
-        outlineVariant = if (darkTheme) Color(0xFFDCE7F7).copy(alpha = 0.14f) else Color(0xFF72819A).copy(alpha = 0.20f)
-    )
+    return paletteScheme
 }
+
+/**
+ * Maps the single opaque Finora surface system to Material roles for legacy
+ * Compose consumers. Material 3 remains an implementation dependency; it no
+ * longer supplies a competing surface palette or alpha-backed content fills.
+ */
+private fun applyFinoraSurfaces(
+    scheme: ColorScheme,
+    surfaces: FinoraSurfaces
+): ColorScheme = scheme.copy(
+    background = surfaces.page,
+    surface = surfaces.card,
+    surfaceVariant = surfaces.grouped,
+    surfaceContainerLowest = surfaces.card,
+    surfaceContainerLow = surfaces.card,
+    surfaceContainer = surfaces.grouped,
+    surfaceContainerHigh = surfaces.elevated,
+    outlineVariant = surfaces.hairline
+)
 
 private fun buildSemanticColors(palette: AppThemePalette, darkTheme: Boolean): FinanceSemanticColors {
     val income = if (darkTheme) FinanceIncomeDark else FinanceIncomeLight
@@ -307,26 +315,12 @@ private fun buildSemanticColors(palette: AppThemePalette, darkTheme: Boolean): F
     }
 }
 
-private fun shapesFor(style: CornerStyle): Shapes = when (style) {
-    CornerStyle.ROUNDED -> Shapes(
-        small = RoundedCornerShape(16.dp),
-        medium = RoundedCornerShape(22.dp),
-        large = RoundedCornerShape(28.dp),
-        extraLarge = RoundedCornerShape(34.dp)
-    )
-    CornerStyle.SOFT -> Shapes(
-        small = RoundedCornerShape(20.dp),
-        medium = RoundedCornerShape(28.dp),
-        large = RoundedCornerShape(36.dp),
-        extraLarge = RoundedCornerShape(42.dp)
-    )
-    CornerStyle.SHARP -> Shapes(
-        small = RoundedCornerShape(6.dp),
-        medium = RoundedCornerShape(10.dp),
-        large = RoundedCornerShape(12.dp),
-        extraLarge = RoundedCornerShape(16.dp)
-    )
-}
+private fun materialShapesFor(shapes: FinoraShapes): Shapes = Shapes(
+    small = shapes.compact,
+    medium = shapes.control,
+    large = shapes.card,
+    extraLarge = shapes.sheet
+)
 
 @Composable
 fun GlassmorphismBackdrop(modifier: Modifier = Modifier) {
@@ -395,10 +389,15 @@ fun FinoraTheme(
         ThemeMode.DARK -> true
     }
 
-    val colorScheme = buildColorScheme(themePalette, darkTheme)
+    val paletteScheme = remember(themePalette, darkTheme) {
+        buildPaletteColorScheme(themePalette, darkTheme)
+    }
     val semanticColors = buildSemanticColors(themePalette, darkTheme)
-    val finoraSurfaces = remember(themePalette, darkTheme, colorScheme) {
-        buildFinoraSurfaces(themePalette, darkTheme, colorScheme)
+    val finoraSurfaces = remember(themePalette, darkTheme, paletteScheme) {
+        buildFinoraSurfaces(themePalette, darkTheme, paletteScheme)
+    }
+    val colorScheme = remember(paletteScheme, finoraSurfaces) {
+        applyFinoraSurfaces(paletteScheme, finoraSurfaces)
     }
     val finoraShapes = remember(cornerStyle) { finoraShapesFor(cornerStyle) }
     val finoraTextStyles = remember { finoraTextStyles() }
@@ -417,7 +416,7 @@ fun FinoraTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography,
-            shapes = shapesFor(cornerStyle),
+            shapes = materialShapesFor(finoraShapes),
             content = content
         )
     }
