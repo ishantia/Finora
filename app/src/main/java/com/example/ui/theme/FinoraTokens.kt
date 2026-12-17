@@ -5,6 +5,7 @@ import android.animation.ValueAnimator
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Typography
@@ -15,7 +16,6 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -57,12 +57,12 @@ object FinoraRadius {
 
 @Immutable
 data class FinoraShapes(
-    val compact: Shape,
-    val control: Shape,
-    val grouped: Shape,
-    val card: Shape,
-    val sheet: Shape,
-    val hero: Shape
+    val compact: CornerBasedShape,
+    val control: CornerBasedShape,
+    val grouped: CornerBasedShape,
+    val card: CornerBasedShape,
+    val sheet: CornerBasedShape,
+    val hero: CornerBasedShape
 )
 
 fun finoraShapesFor(cornerStyle: CornerStyle): FinoraShapes = when (cornerStyle) {
