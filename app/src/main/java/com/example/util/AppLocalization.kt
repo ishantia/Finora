@@ -354,3 +354,41 @@ fun formatLocalizedAmount(
         "$prefix$formattedAbs $sym"
     }
 }
+
+private val JALALI_MONTH_NAMES_EN = listOf(
+    "Farvardin", "Ordibehesht", "Khordad",
+    "Tir", "Mordad", "Shahrivar",
+    "Mehr", "Aban", "Azar",
+    "Dey", "Bahman", "Esfand"
+)
+
+fun localizedYearMonthTitle(yearMonth: String, language: AppLanguage): String {
+    if (language != AppLanguage.EN) return PersianCalendarUtils.formatYearMonthTitle(yearMonth)
+    val parts = yearMonth.split("-")
+    if (parts.size != 2) return yearMonth
+    val year = parts[0].toIntOrNull() ?: return yearMonth
+    val month = parts[1].toIntOrNull() ?: return yearMonth
+    val monthName = JALALI_MONTH_NAMES_EN.getOrElse(month - 1) { JALALI_MONTH_NAMES_EN[0] }
+    return "$monthName $year"
+}
+
+fun localizedShortJalaliDate(epochMillis: Long, language: AppLanguage): String {
+    val date = PersianCalendarUtils.epochMillisToJalali(epochMillis)
+    if (language != AppLanguage.EN) return date.formatShort()
+    val monthName = JALALI_MONTH_NAMES_EN.getOrElse(date.month - 1) { JALALI_MONTH_NAMES_EN[0] }
+    return "${date.day} $monthName"
+}
+
+fun localizedRelativeDayHeader(epochMillis: Long, language: AppLanguage): String {
+    if (language != AppLanguage.EN) return PersianCalendarUtils.relativeDayHeader(epochMillis)
+    val nowMillis = System.currentTimeMillis()
+    val target = PersianCalendarUtils.epochMillisToJalali(epochMillis)
+    val today = PersianCalendarUtils.epochMillisToJalali(nowMillis)
+    val yesterday = PersianCalendarUtils.epochMillisToJalali(nowMillis - 24L * 60L * 60L * 1000L)
+    val monthName = JALALI_MONTH_NAMES_EN.getOrElse(target.month - 1) { JALALI_MONTH_NAMES_EN[0] }
+    return when (target) {
+        today -> "Today • ${target.day} $monthName"
+        yesterday -> "Yesterday • ${target.day} $monthName"
+        else -> "${target.day} $monthName ${target.year}"
+    }
+}

@@ -1,12 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,38 +9,31 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,10 +44,17 @@ import com.example.model.CurrencyUnit
 import com.example.model.FinanceAccount
 import com.example.model.FinanceTransaction
 import com.example.model.TransactionType
+import com.example.ui.theme.FinoraSpacing
+import com.example.ui.theme.FinoraTheme
 import com.example.ui.theme.LocalFinanceColors
+import com.example.ui.theme.blendOpaque
 import com.example.util.AppLanguage
 import com.example.util.LocalAppLanguage
 import com.example.util.PersianCalendarUtils
+import com.example.util.formatLocalizedAmount
+import com.example.util.localizedName
+import com.example.util.localizedShortJalaliDate
+import com.example.util.localizedYearMonthTitle
 
 fun parseHexColor(hex: String, fallback: Color = Color(0xFF0D5C4D)): Color {
     return try {
@@ -85,103 +78,24 @@ fun JalaliMonthSelector(
     onJumpToCurrentMonth: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val currentYm = PersianCalendarUtils.currentYearMonthKey()
-    val isCurrentMonth = yearMonth == currentYm
     val language = LocalAppLanguage.current
-    val isEn = language == AppLanguage.EN
-
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                IconButton(
-                    onClick = onPreviousMonth,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("month_previous_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = stringResource(R.string.previous_month_cd),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = PersianCalendarUtils.formatYearMonthTitle(yearMonth),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-
-                IconButton(
-                    onClick = onNextMonth,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("month_next_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.ChevronLeft,
-                        contentDescription = stringResource(R.string.next_month_cd),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-
-            AnimatedVisibility(
-                visible = !isCurrentMonth && onJumpToCurrentMonth != null,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically()
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable { onJumpToCurrentMonth?.invoke() }
-                            .testTag("month_jump_today_button")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Today,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = if (isEn) "Back to This Month" else "برگشت به این ماه (امروز)",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
+    val isCurrentMonth = yearMonth == PersianCalendarUtils.currentYearMonthKey()
+    val showJump = !isCurrentMonth && onJumpToCurrentMonth != null
+    FinoraMonthSelector(
+        monthLabel = localizedYearMonthTitle(yearMonth, language),
+        onPreviousMonth = onPreviousMonth,
+        onNextMonth = onNextMonth,
+        previousContentDescription = stringResource(R.string.previous_month_cd),
+        nextContentDescription = stringResource(R.string.next_month_cd),
+        modifier = modifier,
+        onJumpToCurrentMonth = if (showJump) onJumpToCurrentMonth else null,
+        jumpContentDescription = if (showJump) {
+            if (language == AppLanguage.EN) "Back to this month" else "برگشت به این ماه"
+        } else null,
+        previousModifier = Modifier.testTag("month_previous_button"),
+        jumpModifier = Modifier.testTag("month_jump_today_button"),
+        nextModifier = Modifier.testTag("month_next_button")
+    )
 }
 
 @Composable
@@ -190,106 +104,153 @@ fun TransactionItemRow(
     account: FinanceAccount?,
     currency: CurrencyUnit,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showContainer: Boolean = true,
+    showDivider: Boolean = false
 ) {
     val category = CategoryCatalog.byId(transaction.categoryId)
     val financeColors = LocalFinanceColors.current
+    val surfaces = FinoraTheme.surfaces
+    val styles = FinoraTheme.textStyles
+    val scheme = MaterialTheme.colorScheme
+    val language = LocalAppLanguage.current
     val isIncome = transaction.parsedType() == TransactionType.INCOME
     val amountColor = if (isIncome) financeColors.income else financeColors.expense
-    val signedPrefix = if (isIncome) "+" else "−"
-    val formattedAmount = "$signedPrefix${PersianCalendarUtils.formatAmount(transaction.amount, currency.symbolFa)}"
-    val dateText = PersianCalendarUtils.epochMillisToJalali(transaction.dateEpochMillis).formatShort()
+    val signedAmount = if (isIncome) transaction.amount else -transaction.amount
+    // Privacy behavior is unchanged from the legacy ledger row: amounts are never masked here.
+    val amountText = formatLocalizedAmount(
+        amount = signedAmount,
+        currency = currency,
+        language = language,
+        includeSign = true,
+        masked = false
+    )
+    val dateText = localizedShortJalaliDate(transaction.dateEpochMillis, language)
+    val subtitle = buildString {
+        append(category.localizedName(language))
+        if (account != null) {
+            append(" • ")
+            append(account.name)
+        }
+        append(" • ")
+        append(dateText)
+    }
+    // At large font scales the inline amount squeezes the title/subtitle column,
+    // so the amount moves below the text instead of truncating labels.
+    val stackAmount = LocalDensity.current.fontScale >= 1.2f
 
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .clickable(onClick = onClick)
-            .testTag("transaction_item_${transaction.id}"),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
-    ) {
+    val rowContent: @Composable () -> Unit = {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .clickable(role = Role.Button, onClick = onClick)
+                .testTag("transaction_item_${transaction.id}")
+                .heightIn(min = 64.dp)
+                .padding(horizontal = FinoraSpacing.gutter, vertical = FinoraSpacing.x3),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(category.color.copy(alpha = 0.14f)),
+                    .size(40.dp)
+                    .clip(FinoraTheme.shapes.control)
+                    .background(
+                        blendOpaque(
+                            over = category.color,
+                            under = surfaces.card,
+                            fraction = if (surfaces.isDark) 0.18f else 0.12f
+                        )
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = category.icon,
-                    contentDescription = category.nameFa,
+                    contentDescription = category.localizedName(language),
                     tint = category.color,
-                    modifier = Modifier.size(23.dp)
+                    modifier = Modifier.size(FinoraSpacing.iconSize)
                 )
             }
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(FinoraSpacing.x3))
 
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = transaction.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
+                        style = styles.rowTitle,
+                        color = scheme.onSurface,
+                        maxLines = if (stackAmount) 2 else 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     if (transaction.recurring) {
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.tertiaryContainer)
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Repeat,
-                                contentDescription = stringResource(R.string.recurring_label),
-                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                modifier = Modifier.size(12.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Repeat,
+                            contentDescription = stringResource(R.string.recurring_label),
+                            tint = scheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp)
+                        )
                     }
-                }
-                Spacer(modifier = Modifier.height(2.dp))
-                val subtitle = buildString {
-                    append(category.nameFa)
-                    if (account != null) {
-                        append(" • ")
-                        append(account.name)
-                    }
-                    append(" • ")
-                    append(dateText)
                 }
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    style = styles.footnote,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (stackAmount) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = amountText,
+                        style = styles.subhead.copy(fontWeight = FontWeight.SemiBold),
+                        color = amountColor,
+                        textAlign = TextAlign.End,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.width(10.dp))
+            if (!stackAmount) {
+                Spacer(modifier = Modifier.width(FinoraSpacing.x2))
+                Text(
+                    text = amountText,
+                    style = styles.subhead.copy(fontWeight = FontWeight.SemiBold),
+                    color = amountColor,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    }
 
-            Text(
-                text = formattedAmount,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = amountColor,
-                maxLines = 1
-            )
+    if (showContainer) {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            shape = FinoraTheme.shapes.card,
+            color = surfaces.card,
+            contentColor = scheme.onSurface,
+            tonalElevation = 0.dp
+        ) {
+            rowContent()
+        }
+    } else {
+        Column(modifier = modifier.fillMaxWidth()) {
+            rowContent()
+            if (showDivider) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 68.dp),
+                    thickness = FinoraSpacing.hairline,
+                    color = surfaces.hairline
+                )
+            }
         }
     }
 }
@@ -300,61 +261,33 @@ fun EmptyLedgerCard(
     subtitle: String,
     ctaLabel: String? = null,
     onCtaClick: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    ctaIcon: ImageVector? = Icons.Rounded.Add
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.img_empty_ledger_1795899223221),
-                contentDescription = stringResource(R.string.empty_ledger_cd),
-                modifier = Modifier
-                    .fillMaxWidth(0.7f)
-                    .height(145.dp)
-                    .clip(RoundedCornerShape(18.dp)),
-                contentScale = ContentScale.Crop
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-            if (ctaLabel != null && onCtaClick != null) {
-                Spacer(modifier = Modifier.height(16.dp))
-                Button(
-                    onClick = onCtaClick,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.testTag("empty_state_cta_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+    FinoraContentCard(modifier = modifier) {
+        FinoraEmptyState(
+            title = title,
+            message = subtitle,
+            icon = Icons.Rounded.ReceiptLong,
+            action = if (ctaLabel != null && onCtaClick != null) {
+                {
+                    FinoraPrimaryButton(
+                        text = ctaLabel,
+                        onClick = onCtaClick,
+                        leadingIcon = if (ctaIcon != null) {
+                            {
+                                Icon(
+                                    imageVector = ctaIcon,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        } else null,
+                        modifier = Modifier.testTag("empty_state_cta_button")
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = ctaLabel)
                 }
-            }
-        }
+            } else null
+        )
     }
 }
 
@@ -366,68 +299,49 @@ fun DeleteConfirmationDialog(
     onDismiss: () -> Unit
 ) {
     val isEn = LocalAppLanguage.current == AppLanguage.EN
+    val styles = FinoraTheme.textStyles
+    val scheme = MaterialTheme.colorScheme
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = FinoraTheme.shapes.card,
+        containerColor = FinoraTheme.surfaces.elevated,
+        tonalElevation = 0.dp,
         icon = {
             Icon(
                 imageVector = Icons.Rounded.DeleteOutline,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.error,
-                modifier = Modifier.size(28.dp)
+                tint = scheme.error,
+                modifier = Modifier.size(24.dp)
             )
         },
         title = {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+                style = styles.title,
+                color = scheme.onSurface,
                 textAlign = TextAlign.Center
             )
         },
         text = {
             Text(
                 text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = styles.callout,
+                color = scheme.onSurfaceVariant
             )
         },
         confirmButton = {
-            Button(
+            FinoraDestructiveButton(
+                text = if (isEn) "Delete" else "حذف شود",
                 onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError
-                ),
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                modifier = Modifier
-                    .heightIn(min = 44.dp)
-                    .testTag("confirm_delete_dialog_button")
-            ) {
-                Text(
-                    text = if (isEn) "Delete" else "حذف شود",
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+                modifier = Modifier.testTag("confirm_delete_dialog_button")
+            )
         },
         dismissButton = {
-            TextButton(
+            FinoraSecondaryButton(
+                text = if (isEn) "Cancel" else "انصراف",
                 onClick = onDismiss,
-                modifier = Modifier
-                    .heightIn(min = 44.dp)
-                    .testTag("cancel_delete_dialog_button")
-            ) {
-                Text(
-                    text = if (isEn) "Cancel" else "انصراف",
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+                modifier = Modifier.testTag("cancel_delete_dialog_button")
+            )
         }
     )
 }
-
