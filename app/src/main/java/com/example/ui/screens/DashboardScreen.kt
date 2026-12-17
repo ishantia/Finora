@@ -62,7 +62,7 @@ fun DashboardScreen(
                 top = FinoraSpacing.x2,
                 bottom = FinoraSpacing.x5
             ),
-            verticalArrangement = Arrangement.spacedBy(FinoraSpacing.x4)
+            verticalArrangement = Arrangement.spacedBy(FinoraSpacing.x3)
         ) {
             item(key = "dashboard_header") {
                 DashboardGreetingHeader(

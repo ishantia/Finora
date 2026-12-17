@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -675,13 +676,21 @@ internal fun DashboardDailyCashFlowChart(
     val layoutDirection = LocalLayoutDirection.current
     val fontScale = LocalDensity.current.fontScale
     val currentMonth = selectedYearMonth == PersianCalendarUtils.currentYearMonthKey()
-    val currentDay = PersianCalendarUtils.currentJalaliDate().day
-    val visiblePoints = remember(points, currentMonth, currentDay) {
+    val today = PersianCalendarUtils.currentJalaliDate()
+    val monthParts = selectedYearMonth.split('-')
+    val monthDays = PersianCalendarUtils.daysInJalaliMonth(
+        monthParts.getOrNull(0)?.toIntOrNull() ?: today.year,
+        monthParts.getOrNull(1)?.toIntOrNull() ?: today.month
+    )
+    val visibleDayCount = if (currentMonth) today.day else monthDays
+    val visiblePoints = remember(points, visibleDayCount) {
         points
             .sortedBy(DailySpendPoint::day)
-            .filter { !currentMonth || it.day <= currentDay }
+            .distinctBy(DailySpendPoint::day)
+            .filter { it.day in 1..visibleDayCount }
     }
     val hasActivity = visiblePoints.any { it.income > 0L || it.expense > 0L }
+    val hasMonthlyActivity = totalIncome > 0L || totalExpense > 0L
     val peak = visiblePoints.maxOfOrNull { maxOf(it.income, it.expense) } ?: 0L
     val maxValue = peak.coerceAtLeast(1L)
     val monthTitle = if (isEn) {
@@ -691,7 +700,16 @@ internal fun DashboardDailyCashFlowChart(
     }
     val incomeLabel = if (isEn) "Income" else "درآمد"
     val expenseLabel = if (isEn) "Expenses" else "هزینه"
-    val emptyMessage = if (isEn) "No daily activity recorded for this month" else "برای این ماه هنوز فعالیتی ثبت نشده است"
+    val emptyMessage = when {
+        hidden -> if (isEn) "Values hidden" else "مقادیر پنهان هستند"
+        hasMonthlyActivity && !hasActivity -> if (isEn) {
+            "Daily breakdown is unavailable for this month"
+        } else {
+            "جزئیات روزانه این ماه در دسترس نیست"
+        }
+        isEn -> "No daily activity recorded for this month"
+        else -> "برای این ماه هنوز فعالیتی ثبت نشده است"
+    }
     val accessibilityDescription = if (hidden) {
         if (isEn) "Daily income and expense chart. Values hidden." else "نمودار درآمد و هزینه روزانه. مقادیر پنهان شده‌اند."
     } else {
@@ -707,7 +725,13 @@ internal fun DashboardDailyCashFlowChart(
             title = if (isEn) "Daily cash flow" else "روند روزانه مالی",
             subtitle = monthTitle
         )
-        FinoraContentCard(modifier = Modifier.fillMaxWidth()) {
+        FinoraContentCard(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(
+                horizontal = FinoraSpacing.x4,
+                vertical = FinoraSpacing.x3
+            )
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -738,7 +762,7 @@ internal fun DashboardDailyCashFlowChart(
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(132.dp)
+                        .height(84.dp)
                         .semantics { contentDescription = accessibilityDescription }
                 ) {
                     val top = 8.dp.toPx()
@@ -754,19 +778,24 @@ internal fun DashboardDailyCashFlowChart(
                             strokeWidth = FinoraSpacing.hairline.toPx()
                         )
                     }
-                    val groupWidth = size.width / visiblePoints.size.coerceAtLeast(1)
-                    val barWidth = (groupWidth * 0.27f).coerceIn(2.dp.toPx(), 8.dp.toPx())
-                    val gap = 2.dp.toPx()
+                    val groupWidth = size.width / visibleDayCount.coerceAtLeast(1)
+                    val barWidth = minOf(4.dp.toPx(), groupWidth * 0.34f)
+                    val gap = minOf(1.dp.toPx(), groupWidth * 0.08f)
+                    val minimumBarHeight = minOf(2.5.dp.toPx(), plotHeight)
                     val corner = CornerRadius(2.dp.toPx(), 2.dp.toPx())
-                    visiblePoints.forEachIndexed { index, point ->
-                        val logicalCenter = groupWidth * (index + 0.5f)
+                    visiblePoints.forEach { point ->
+                        val logicalCenter = groupWidth * (point.day - 0.5f)
                         val center = if (layoutDirection == LayoutDirection.Rtl) {
                             size.width - logicalCenter
                         } else {
                             logicalCenter
                         }
-                        val incomeHeight = plotHeight * (point.income.toDouble() / maxValue).toFloat()
-                        val expenseHeight = plotHeight * (point.expense.toDouble() / maxValue).toFloat()
+                        val incomeHeight = if (point.income > 0L) {
+                            (plotHeight * (point.income.toDouble() / maxValue).toFloat()).coerceAtLeast(minimumBarHeight)
+                        } else 0f
+                        val expenseHeight = if (point.expense > 0L) {
+                            (plotHeight * (point.expense.toDouble() / maxValue).toFloat()).coerceAtLeast(minimumBarHeight)
+                        } else 0f
                         if (point.income > 0L) {
                             drawRoundRect(
                                 color = financeColors.income,
@@ -792,11 +821,11 @@ internal fun DashboardDailyCashFlowChart(
                     }
                 }
 
-                val tickIndices = remember(visiblePoints, fontScale) {
-                    val tickCount = minOf(if (fontScale >= 1.3f) 3 else 5, visiblePoints.size)
-                    if (tickCount <= 1) listOf(0) else {
+                val tickDays = remember(visibleDayCount, fontScale) {
+                    val tickCount = minOf(if (fontScale >= 1.3f) 3 else 5, visibleDayCount)
+                    if (tickCount <= 1) listOf(visibleDayCount.coerceAtLeast(1)) else {
                         (0 until tickCount).map { tick ->
-                            (visiblePoints.lastIndex * tick / (tickCount - 1f)).roundToInt()
+                            (visibleDayCount * tick / (tickCount - 1f)).roundToInt().coerceIn(1, visibleDayCount)
                         }.distinct()
                     }
                 }
@@ -806,9 +835,9 @@ internal fun DashboardDailyCashFlowChart(
                         .padding(horizontal = FinoraSpacing.x1),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    tickIndices.forEach { index ->
+                    tickDays.forEach { day ->
                         Text(
-                            text = formatLocalizedDigits(visiblePoints[index].day.toString(), language),
+                            text = formatLocalizedDigits(day.toString(), language),
                             style = FinoraTheme.textStyles.caption,
                             color = scheme.onSurfaceVariant
                         )
@@ -816,7 +845,7 @@ internal fun DashboardDailyCashFlowChart(
                 }
             } else {
                 Text(
-                    text = if (hidden) accessibilityDescription else emptyMessage,
+                    text = emptyMessage,
                     style = FinoraTheme.textStyles.footnote,
                     color = scheme.onSurfaceVariant,
                     modifier = Modifier
