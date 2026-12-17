@@ -3,68 +3,71 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // =========================================================================
-// Finora Signature Emerald & Gold Palette (Derived directly from App Icon)
-// Icon Core: Obsidian Glass (#04160F), Neon Mint-Emerald (#10D978 / #2CE584),
-// Warm Gold Coin (#FFB82E / #D98600)
+// Finora Brand Palette (Derived from the new Finora logo)
+// Brand fill: #87C879, Brand stroke: #53A64A.
+// Light mode uses the stroke green as primary on warm neutral surfaces;
+// dark mode uses the fill green as primary on deep neutral surfaces.
+// Warm gold stays as the complementary accent; financial semantic colors
+// (income/expense/warning) remain distinct from the brand primary.
 // =========================================================================
 
-// Light Mode — Fresh Mint Alabaster & Deep Finora Emerald
-val EmeraldPrimary = Color(0xFF0A8754)
-val EmeraldOnPrimary = Color(0xFFFFFFFF)
-val EmeraldPrimaryContainer = Color(0xFFC8F7DF)
-val EmeraldOnPrimaryContainer = Color(0xFF002112)
+// Light Mode — Warm Neutral Alabaster & Finora Brand Green
+val EmeraldPrimary = Color(0xFF53A64A)
+val EmeraldOnPrimary = Color(0xFF0A2A10)
+val EmeraldPrimaryContainer = Color(0xFFD7EFD0)
+val EmeraldOnPrimaryContainer = Color(0xFF143312)
 
-val SageSecondary = Color(0xFF1E5C45)
+val SageSecondary = Color(0xFF47703F)
 val SageOnSecondary = Color(0xFFFFFFFF)
-val SageSecondaryContainer = Color(0xFFD2F0E2)
-val SageOnSecondaryContainer = Color(0xFF042116)
+val SageSecondaryContainer = Color(0xFFDBEED4)
+val SageOnSecondaryContainer = Color(0xFF162E12)
 
 val SaffronTertiary = Color(0xFFD48400)
 val SaffronOnTertiary = Color(0xFFFFFFFF)
 val SaffronTertiaryContainer = Color(0xFFFFEDC2)
 val SaffronOnTertiaryContainer = Color(0xFF2D1900)
 
-val WarmSandBackground = Color(0xFFF3FAF6)
-val DeepInkOnBackground = Color(0xFF0B1F16)
-val WarmSurface = Color(0xFFF3FAF6)
+val WarmSandBackground = Color(0xFFF6F5F0)
+val DeepInkOnBackground = Color(0xFF191D17)
+val WarmSurface = Color(0xFFF6F5F0)
 val WarmSurfaceContainerLowest = Color(0xFFFFFFFF)
-val WarmSurfaceContainerLow = Color(0xFFEAF5EE)
-val WarmSurfaceContainer = Color(0xFFE1EFE7)
-val WarmSurfaceContainerHigh = Color(0xFFD6E8DE)
-val MutedSlateOnSurfaceVariant = Color(0xFF436154)
-val WarmStoneOutline = Color(0xFF728F82)
-val WarmStoneOutlineVariant = Color(0xFFC8DDD2)
+val WarmSurfaceContainerLow = Color(0xFFF0EFE8)
+val WarmSurfaceContainer = Color(0xFFEAE9E0)
+val WarmSurfaceContainerHigh = Color(0xFFE2E1D6)
+val MutedSlateOnSurfaceVariant = Color(0xFF4C5347)
+val WarmStoneOutline = Color(0xFF7B8272)
+val WarmStoneOutlineVariant = Color(0xFFD6D8CA)
 
 val TerracottaError = Color(0xFFD13B3B)
 val TerracottaOnError = Color(0xFFFFFFFF)
 val TerracottaErrorContainer = Color(0xFFFFDAD6)
 val TerracottaOnErrorContainer = Color(0xFF410002)
 
-// Dark Mode — Obsidian Forest Glass & Electric Mint-Emerald (Matches Icon 1:1)
-val DarkEmeraldPrimary = Color(0xFF2CE584)
-val DarkEmeraldOnPrimary = Color(0xFF00381C)
-val DarkEmeraldPrimaryContainer = Color(0xFF075231)
-val DarkEmeraldOnPrimaryContainer = Color(0xFFBDFCD8)
+// Dark Mode — Deep Neutral Forest & Finora Brand Fill Green
+val DarkEmeraldPrimary = Color(0xFF87C879)
+val DarkEmeraldOnPrimary = Color(0xFF0E2A0C)
+val DarkEmeraldPrimaryContainer = Color(0xFF2C5426)
+val DarkEmeraldOnPrimaryContainer = Color(0xFFC8ECC0)
 
-val DarkSageSecondary = Color(0xFF8BD8B4)
-val DarkSageOnSecondary = Color(0xFF0B3725)
-val DarkSageSecondaryContainer = Color(0xFF194B36)
-val DarkSageOnSecondaryContainer = Color(0xFFC4F2DB)
+val DarkSageSecondary = Color(0xFFA9CBA0)
+val DarkSageOnSecondary = Color(0xFF1C3318)
+val DarkSageSecondaryContainer = Color(0xFF33492E)
+val DarkSageOnSecondaryContainer = Color(0xFFD5ECCB)
 
 val DarkSaffronTertiary = Color(0xFFFFB82E)
 val DarkSaffronOnTertiary = Color(0xFF3E2400)
 val DarkSaffronTertiaryContainer = Color(0xFF5D3A00)
 val DarkSaffronOnTertiaryContainer = Color(0xFFFFE5B0)
 
-val DarkForestBackground = Color(0xFF05100B)
-val DarkForestOnBackground = Color(0xFFE4F2EB)
-val DarkSurfaceContainerLowest = Color(0xFF0A1A13)
-val DarkSurfaceContainerLow = Color(0xFF0F221A)
-val DarkSurfaceContainer = Color(0xFF142B21)
-val DarkSurfaceContainerHigh = Color(0xFF1C372B)
-val DarkOnSurfaceVariant = Color(0xFF9BB8AA)
-val DarkOutline = Color(0xFF5B786A)
-val DarkOutlineVariant = Color(0xFF233E31)
+val DarkForestBackground = Color(0xFF0E1210)
+val DarkForestOnBackground = Color(0xFFE6EBE3)
+val DarkSurfaceContainerLowest = Color(0xFF121713)
+val DarkSurfaceContainerLow = Color(0xFF161C17)
+val DarkSurfaceContainer = Color(0xFF1B221C)
+val DarkSurfaceContainerHigh = Color(0xFF232B24)
+val DarkOnSurfaceVariant = Color(0xFFA3AC9C)
+val DarkOutline = Color(0xFF6B7466)
+val DarkOutlineVariant = Color(0xFF2B332B)
 
 val DarkCoralError = Color(0xFFFF897D)
 val DarkCoralOnError = Color(0xFF5C110C)
@@ -79,10 +82,10 @@ val FinanceExpenseDark = Color(0xFFFF7F78)
 val FinanceWarningLight = Color(0xFFD98600)
 val FinanceWarningDark = Color(0xFFFFBD38)
 
-// Hero Card Gradient Stops (Obsidian-Emerald Glass + Gold Coin Accent)
-val HeroEmeraldStart = Color(0xFF041A12)
-val HeroEmeraldMid = Color(0xFF093F2B)
-val HeroEmeraldEnd = Color(0xFF0F6844)
+// Hero Card Gradient Stops (Deep Brand Green + Gold Coin Accent)
+val HeroEmeraldStart = Color(0xFF0B2410)
+val HeroEmeraldMid = Color(0xFF17421D)
+val HeroEmeraldEnd = Color(0xFF256B2C)
 val HeroGoldAccent = Color(0xFFFFB82E)
 
 // =========================================================================

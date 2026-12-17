@@ -128,15 +128,15 @@ private data class FinoraSurfaceSeed(
 
 private fun surfaceSeedFor(palette: AppThemePalette): FinoraSurfaceSeed = when (palette) {
     AppThemePalette.FINORA_EMERALD -> FinoraSurfaceSeed(
-        lightPage = Color(0xFFF2F6F4),
-        lightGrouped = Color(0xFFE8F1EC),
-        lightHairline = Color(0xFFDBE5DF),
-        darkPage = Color(0xFF05100B),
-        darkCard = Color(0xFF0F221A),
-        darkGrouped = Color(0xFF0A1712),
-        darkElevated = Color(0xFF173024),
-        darkField = Color(0xFF12261D),
-        darkHairline = Color(0xFF213A2E)
+        lightPage = Color(0xFFF6F5F0),
+        lightGrouped = Color(0xFFEDECE4),
+        lightHairline = Color(0xFFDBDACD),
+        darkPage = Color(0xFF0E1210),
+        darkCard = Color(0xFF161C17),
+        darkGrouped = Color(0xFF121713),
+        darkElevated = Color(0xFF1E261F),
+        darkField = Color(0xFF181F19),
+        darkHairline = Color(0xFF2B332B)
     )
     AppThemePalette.OCEAN_SAPPHIRE -> FinoraSurfaceSeed(
         lightPage = Color(0xFFF2F6FB),

@@ -35,7 +35,7 @@ enum class AppThemePalette(
     val previewPrimary: Color,
     val previewAccent: Color
 ) {
-    FINORA_EMERALD(Color(0xFF10C96F), Color(0xFFFFB82E)),
+    FINORA_EMERALD(Color(0xFF53A64A), Color(0xFF87C879)),
     OCEAN_SAPPHIRE(Color(0xFF1A84D8), Color(0xFF66D1FF)),
     ROYAL_AMETHYST(Color(0xFF7D4AD1), Color(0xFFFFC14D)),
     SUNSET_AMBER(Color(0xFFD9820B), Color(0xFF2CE584)),
