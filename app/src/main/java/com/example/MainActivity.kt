@@ -45,7 +45,6 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.ReportProblem
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -83,6 +82,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.ui.components.FinoraLoadingState
 import com.example.backup.GoogleDriveBackupManager
 import com.example.data.AssetsPortfolioStore
 import com.example.data.CustomCategoriesStore
@@ -864,19 +864,10 @@ private fun FinoraMainApp(
                 Box(modifier = Modifier.weight(1f)) {
                     when (val state = uiState) {
                         is FinanceUiState.Loading -> {
-                            Column(
+                            FinoraLoadingState(
                                 modifier = Modifier.fillMaxSize(),
-                                verticalArrangement = Arrangement.Center,
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Text(
-                                    text = strings.loadingFinanceData,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                                message = strings.loadingFinanceData
+                            )
                         }
 
                         is FinanceUiState.Error -> {

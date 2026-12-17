@@ -65,8 +65,7 @@ import com.example.ui.theme.blendOpaque
 import com.example.ui.theme.rememberFinoraMotionEnabled
 
 // =========================================================================
-// Finora Foundation Components — standalone, Apple-native building blocks.
-// These components are not wired into existing screens yet.
+// Finora Foundation Components — shared production Compose building blocks.
 // =========================================================================
 
 @Composable
@@ -148,7 +147,7 @@ fun FinoraSectionHeader(
                 text = title,
                 style = styles.sectionTitle,
                 color = scheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() }
             )
@@ -307,7 +306,7 @@ fun FinoraInsetRow(
                     text = title,
                     style = styles.rowTitle,
                     color = titleColor,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (subtitle != null) {
@@ -509,7 +508,7 @@ private fun FinoraActionButton(
         Text(
             text = text,
             style = FinoraTheme.textStyles.button,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
     }
@@ -579,7 +578,7 @@ fun FinoraLoadingState(
             .fillMaxWidth()
             .padding(FinoraSpacing.x6),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(FinoraSpacing.x3)
+        verticalArrangement = Arrangement.Center
     ) {
         CircularProgressIndicator(
             modifier = Modifier.size(28.dp),
@@ -742,7 +741,7 @@ fun FinoraSegmentedControl(
                         text = label,
                         style = textStyles.subhead,
                         color = contentColor,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -809,7 +808,7 @@ fun FinoraMonthSelector(
                 style = FinoraTheme.textStyles.rowTitle,
                 color = scheme.onSurface,
                 textAlign = TextAlign.Center,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
