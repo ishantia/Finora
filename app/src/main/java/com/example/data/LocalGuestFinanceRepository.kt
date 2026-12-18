@@ -183,6 +183,16 @@ class LocalGuestFinanceRepository internal constructor(
     internal suspend fun addTransactionsAtomically(drafts: List<LocalTransactionDraft>): Result<Unit> =
         insertBatch(drafts, chargeable = true)
 
+    /** A committed marker remains authoritative even if the transaction was later deleted. */
+    internal suspend fun hasCommittedOperation(id: String): Result<Boolean> = mutex.withLock {
+        runCatching {
+            if (writeBlocked) throw LedgerPersistenceUncertain()
+            check(ledgerReadable) { "Stored ledger is unreadable" }
+            require(id.isNotBlank() && id.length <= 256)
+            loadOperationMarkers().containsKey(DeviceIdentity.sha256(id))
+        }
+    }
+
     /** Reserved for backup restoration. No quota is consumed. */
     internal suspend fun restoreTransactionsAtomically(drafts: List<LocalTransactionDraft>): Result<Unit> =
         insertBatch(drafts, chargeable = false)

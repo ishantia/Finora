@@ -6,6 +6,8 @@ import android.content.Intent
 import android.provider.Telephony
 import android.util.Log
 import com.example.data.LocalGuestFinanceRepository
+import com.example.data.LocalTransactionDraft
+import com.example.data.TransactionQuotaExceeded
 import com.example.model.AccountType
 import com.example.model.CurrencyUnit
 import com.example.model.TransactionType
@@ -17,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.security.MessageDigest
 
 /**
  * Listens for incoming bank SMS messages (when the user explicitly enables automatic bank SMS
@@ -39,11 +42,17 @@ class BankSmsReceiver : BroadcastReceiver() {
         if (messages.isNullOrEmpty()) return
 
         // Concatenate multi-part SMS PDUs grouped by originating sender address
-        val groupedBySender = LinkedHashMap<String, StringBuilder>()
-        messages.forEach { sms ->
-            val sender = sms.displayOriginatingAddress ?: sms.originatingAddress ?: return@forEach
+        val groupedBySender = LinkedHashMap<String, IncomingSms>()
+        val pdus = intent.extras?.get("pdus") as? Array<*>
+        messages.forEachIndexed { index, sms ->
+            val sender = sms.displayOriginatingAddress ?: sms.originatingAddress ?: return@forEachIndexed
             val bodyPart = sms.displayMessageBody ?: sms.messageBody ?: ""
-            groupedBySender.getOrPut(sender) { StringBuilder() }.append(bodyPart)
+            val group = groupedBySender.getOrPut(sender) { IncomingSms() }
+            group.body.append(bodyPart)
+            if (sms.timestampMillis > 0) {
+                group.timestamp = minOf(group.timestamp ?: sms.timestampMillis, sms.timestampMillis)
+            }
+            (pdus?.getOrNull(index) as? ByteArray)?.let { group.pduDigest.update(it) }
         }
         if (groupedBySender.isEmpty()) return
 
@@ -80,26 +89,14 @@ class BankSmsReceiver : BroadcastReceiver() {
                 val nowMillis = System.currentTimeMillis()
                 val yearMonth = PersianCalendarUtils.epochMillisToJalali(nowMillis).toYearMonthKey()
 
-                groupedBySender.forEach { (sender, bodyBuilder) ->
-                    val fullBody = bodyBuilder.toString().trim()
+                groupedBySender.forEach { (sender, incoming) ->
+                    val fullBody = incoming.body.toString().trim()
                     val parsed = BankSmsParser.parseSms(
                         sender = sender,
                         body = fullBody,
                         rules = rules,
                         appCurrency = profileCurrency
                     ) ?: return@forEach
-
-                    if (store.isDuplicateAndRecord(
-                            sender = sender,
-                            type = parsed.type,
-                            rawAmount = parsed.rawAmount,
-                            messageBody = fullBody,
-                            nowMillis = nowMillis
-                        )
-                    ) {
-                        Log.d(TAG, "Skipping duplicate bank SMS from $sender with amount ${parsed.rawAmount}")
-                        return@forEach
-                    }
 
                     val chosenAccountId = parsed.rule.targetAccountId
                         ?.takeIf { id -> accounts.any { it.id == id } }
@@ -111,21 +108,26 @@ class BankSmsReceiver : BroadcastReceiver() {
                         BankSmsParser.normalizeText(fullBody).hashCode().toString()
                     ).joinToString("_").hashCode()
 
-                    val addResult = dataSource.addTransaction(
-                        userId = userId,
-                        title = parsed.title,
-                        amount = parsed.finalAmount,
-                        type = parsed.type,
-                        categoryId = parsed.categoryId,
-                        accountId = chosenAccountId,
-                        yearMonth = yearMonth,
-                        dateEpochMillis = nowMillis,
-                        note = parsed.note,
-                        recurring = false
+                    val fingerprint = store.fingerprint(sender, parsed.type, parsed.rawAmount, fullBody)
+                    val sourceToken = incoming.timestamp?.let { "timestamp:$it" }
+                        ?: "pdu:" + incoming.pduDigest.digest().joinToString("") {
+                            (it.toInt() and 0xff).toString(16).padStart(2, '0')
+                        }
+                    val addResult = BankSmsImportCoordinator.run(
+                        store, dataSource, fingerprint, sourceToken, LocalTransactionDraft(
+                            title = parsed.title,
+                            amount = parsed.finalAmount,
+                            type = parsed.type,
+                            categoryId = parsed.categoryId,
+                            accountId = chosenAccountId,
+                            yearMonth = yearMonth,
+                            dateEpochMillis = nowMillis,
+                            note = parsed.note,
+                            recurring = false
+                        ), nowMillis
                     )
 
-                    if (addResult.isSuccess) {
-                        store.incrementAutoImportedCount()
+                    if (addResult.getOrNull() == SmsImportResult.RECORDED) {
                         val amountText = PersianCalendarUtils.formatAmount(
                             parsed.finalAmount,
                             profileCurrency.symbolFa
@@ -137,12 +139,21 @@ class BankSmsReceiver : BroadcastReceiver() {
                             body = "$typeLabel: $amountText",
                             notificationId = notificationId
                         )
-                    } else {
-                        Log.w(TAG, "Failed saving auto bank SMS tx: ${addResult.exceptionOrNull()?.message}")
+                    } else if (addResult.exceptionOrNull() is TransactionQuotaExceeded) {
+                        BudgetAlertNotifier.notifyAutoSmsTransaction(
+                            context = appContext,
+                            title = "ثبت پیامک انجام نشد",
+                            body = "اعتبار کافی نیست. تراکنش ثبت نشده است.",
+                            notificationId = 86001
+                        )
+                    } else if (addResult.isFailure) {
+                        Log.w(TAG, "Bank SMS persistence failed")
                     }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Error handling incoming bank SMS", e)
+                Log.e(TAG, "Bank SMS processing failed")
             } finally {
                 pendingResult.finish()
             }
@@ -151,5 +162,11 @@ class BankSmsReceiver : BroadcastReceiver() {
 
     companion object {
         private const val TAG = "BankSmsReceiver"
+    }
+
+    private class IncomingSms {
+        val body = StringBuilder()
+        var timestamp: Long? = null
+        val pduDigest: MessageDigest = MessageDigest.getInstance("SHA-256")
     }
 }

@@ -55,11 +55,12 @@ class RecurringSchedulesStore(context: Context) {
         return parseJson(raw)
     }
 
-    fun saveSchedules(userId: String, schedules: List<RecurringSchedule>) {
+    fun saveSchedules(userId: String, schedules: List<RecurringSchedule>) = synchronized(lock) {
+        check(!writeBlocked) { "Schedule persistence requires a fresh process reload" }
         prefs.edit().putString(keyFor(userId), serializeJson(schedules)).apply()
     }
 
-    fun upsertSchedule(userId: String, schedule: RecurringSchedule): List<RecurringSchedule> {
+    fun upsertSchedule(userId: String, schedule: RecurringSchedule): List<RecurringSchedule> = synchronized(lock) {
         val current = loadSchedules(userId).toMutableList()
         val idx = current.indexOfFirst { it.id == schedule.id }
         if (idx >= 0) {
@@ -69,21 +70,21 @@ class RecurringSchedulesStore(context: Context) {
         }
         val sorted = current.sortedBy { it.nextDueEpochMillis }
         saveSchedules(userId, sorted)
-        return sorted
+        sorted
     }
 
-    fun toggleEnabled(userId: String, scheduleId: String, enabled: Boolean): List<RecurringSchedule> {
+    fun toggleEnabled(userId: String, scheduleId: String, enabled: Boolean): List<RecurringSchedule> = synchronized(lock) {
         val updated = loadSchedules(userId).map { s ->
             if (s.id == scheduleId) s.copy(enabled = enabled) else s
         }
         saveSchedules(userId, updated)
-        return updated
+        updated
     }
 
-    fun deleteSchedule(userId: String, scheduleId: String): List<RecurringSchedule> {
+    fun deleteSchedule(userId: String, scheduleId: String): List<RecurringSchedule> = synchronized(lock) {
         val updated = loadSchedules(userId).filterNot { it.id == scheduleId }
         saveSchedules(userId, updated)
-        return updated
+        updated
     }
 
     fun findDueSchedules(userId: String, nowMillis: Long = System.currentTimeMillis()): List<RecurringSchedule> {
@@ -92,13 +93,17 @@ class RecurringSchedulesStore(context: Context) {
         }
     }
 
-    fun markExecutedAndAdvance(
+    /** Compare the full schedule so edits or another execution cannot advance a newer occurrence. */
+    fun markExecutedAndAdvanceIfCurrent(
         userId: String,
-        scheduleId: String,
+        expected: RecurringSchedule,
         executedAtMillis: Long = System.currentTimeMillis()
-    ): List<RecurringSchedule> {
-        val updated = loadSchedules(userId).map { s ->
-            if (s.id != scheduleId) return@map s
+    ): Boolean = synchronized(lock) {
+        check(!writeBlocked) { "Schedule persistence requires a fresh process reload" }
+        val current = loadSchedules(userId)
+        if (current.none { it == expected }) return@synchronized false
+        val updated = current.map { s ->
+            if (s != expected) return@map s
             var next = s.frequency.nextDueMillis(s.nextDueEpochMillis)
             // Guard against catching up infinitely if device was offline for months
             var guard = 0
@@ -111,8 +116,23 @@ class RecurringSchedulesStore(context: Context) {
                 lastRunEpochMillis = executedAtMillis
             )
         }.sortedBy { it.nextDueEpochMillis }
-        saveSchedules(userId, updated)
-        return updated
+        try {
+            check(prefs.edit().putString(keyFor(userId), serializeJson(updated)).commit()) {
+                "Schedule persistence requires a fresh process reload"
+            }
+        } catch (e: Exception) {
+            writeBlocked = true
+            throw e
+        }
+        true
+    }
+
+    fun ensureWritable() = synchronized(lock) {
+        check(!writeBlocked) { "Schedule persistence requires a fresh process reload" }
+    }
+
+    fun isCurrent(userId: String, expected: RecurringSchedule): Boolean = synchronized(lock) {
+        !writeBlocked && loadSchedules(userId).any { it == expected }
     }
 
     fun getAllStoredUserIds(): List<String> {
@@ -124,6 +144,8 @@ class RecurringSchedulesStore(context: Context) {
     private fun keyFor(userId: String): String = "$KEY_PREFIX$userId"
 
     companion object {
+        private val lock = Any()
+        private var writeBlocked = false
         const val PREFS_NAME = "finora_recurring_schedules"
         private const val KEY_PREFIX = "recurring_schedules_"
 

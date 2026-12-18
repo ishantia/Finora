@@ -133,7 +133,8 @@ class FinancialToolsStoresTest {
         store.upsertSchedule("u1", sched)
         assertEquals(1, store.findDueSchedules("u1", now).size)
 
-        val advanced = store.markExecutedAndAdvance("u1", "rent_1", now).first()
+        assertTrue(store.markExecutedAndAdvanceIfCurrent("u1", sched, now))
+        val advanced = store.loadSchedules("u1").first { it.id == sched.id }
         assertTrue(advanced.nextDueEpochMillis > now)
         assertTrue(store.findDueSchedules("u1", now).isEmpty())
     }

@@ -542,6 +542,7 @@ class FinanceViewModel(
         dateEpochMillis: Long,
         note: String?,
         recurring: Boolean,
+        persist: (suspend () -> Result<Unit>)? = null,
         onComplete: () -> Unit
     ) {
         val jalaliYearMonth = PersianCalendarUtils.epochMillisToJalali(dateEpochMillis).toYearMonthKey()
@@ -550,7 +551,9 @@ class FinanceViewModel(
 
         viewModelScope.launch {
             _isSubmitting.value = true
-            val result = if (existingId.isNullOrBlank()) {
+            val result = if (persist != null) {
+                persist()
+            } else if (existingId.isNullOrBlank()) {
                 repository.addTransaction(
                     userId = currentUserId,
                     title = title,

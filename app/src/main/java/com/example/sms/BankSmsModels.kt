@@ -48,12 +48,14 @@ data class ParsedBankSms(
     val balanceAmount: Long? = null
 )
 
-class BankSmsStore(context: Context) {
-
-    private val prefs: SharedPreferences = context.applicationContext.getSharedPreferences(
+class BankSmsStore internal constructor(
+    private val prefs: SharedPreferences,
+    private val commit: (SharedPreferences.Editor) -> Boolean = { it.commit() }
+) {
+    constructor(context: Context) : this(context.applicationContext.getSharedPreferences(
         PREFS_NAME,
         Context.MODE_PRIVATE
-    )
+    ))
 
     fun isAutoTrackingEnabled(): Boolean = prefs.getBoolean(KEY_AUTO_ENABLED, false)
 
@@ -66,6 +68,60 @@ class BankSmsStore(context: Context) {
     fun incrementAutoImportedCount() {
         val next = getTotalAutoImportedCount() + 1
         prefs.edit().putInt(KEY_IMPORTED_COUNT, next).commit()
+    }
+
+    internal fun fingerprint(sender: String, type: TransactionType, rawAmount: Long, body: String): String {
+        val normalized = BankSmsParser.normalizeText(body).replace(Regex("\\s+"), " ").trim()
+        val bodyHash = sha256(normalized)
+        // Keep the legacy representation for matching the existing two-minute deduplication window.
+        return "${BankSmsParser.normalizeSender(sender)}_${type.raw}_${rawAmount}_$bodyHash"
+    }
+
+    private fun recentEntries(nowMillis: Long): MutableList<Pair<String, Long>> {
+        val entries = mutableListOf<Pair<String, Long>>()
+        val raw = prefs.getString(KEY_RECENT_FINGERPRINTS, null) ?: return entries
+        val arr = JSONArray(raw)
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val key = obj.optString("k")
+            val ts = obj.optLong("t", 0L)
+            if (key.isNotEmpty() && ts <= nowMillis && nowMillis - ts < DEDUP_WINDOW_MS) {
+                entries.add(key to ts)
+            }
+        }
+        return entries
+    }
+
+    internal fun isDuplicate(fingerprint: String, nowMillis: Long): Boolean = synchronized(lock) {
+        check(!writeBlocked) { "SMS persistence requires a fresh process reload" }
+        recentEntries(nowMillis).any { it.first == fingerprint || it.first == sha256(fingerprint) }
+    }
+
+    /** Called only after the ledger commit. Count and deduplication state share one write. */
+    internal fun markImported(operationId: String, fingerprint: String, nowMillis: Long) = synchronized(lock) {
+        check(!writeBlocked) { "SMS persistence requires a fresh process reload" }
+        val operationHash = sha256(operationId)
+        val operations = prefs.getStringSet(KEY_IMPORTED_OPERATIONS, emptySet()).orEmpty().toMutableSet()
+        if (operationHash in operations) return@synchronized
+        operations.add(operationHash)
+        val entries = recentEntries(nowMillis).filterNot {
+            it.first == fingerprint || it.first == sha256(fingerprint)
+        } + (sha256(fingerprint) to nowMillis)
+        val out = JSONArray()
+        entries.takeLast(40).forEach { (key, time) ->
+            out.put(JSONObject().put("k", key).put("t", time))
+        }
+        try {
+            check(commit(prefs.edit()
+                .putString(KEY_RECENT_FINGERPRINTS, out.toString())
+                .putStringSet(KEY_IMPORTED_OPERATIONS, operations)
+                .putInt(KEY_IMPORTED_COUNT, getTotalAutoImportedCount() + 1))) {
+                "SMS persistence requires a fresh process reload"
+            }
+        } catch (e: Exception) {
+            writeBlocked = true
+            throw e
+        }
     }
 
     fun loadRules(): List<BankSmsRule> {
@@ -199,12 +255,19 @@ class BankSmsStore(context: Context) {
     }
 
     companion object {
+        private val lock = Any()
+        private var writeBlocked = false
+        private const val KEY_IMPORTED_OPERATIONS = "imported_operation_hashes_v1"
         private const val PREFS_NAME = "finora_bank_sms_rules_store"
         private const val KEY_AUTO_ENABLED = "auto_tracking_enabled"
         private const val KEY_RULES = "bank_sms_rules_json"
         private const val KEY_IMPORTED_COUNT = "auto_imported_count"
         private const val KEY_RECENT_FINGERPRINTS = "recent_sms_fingerprints"
         private const val DEDUP_WINDOW_MS = 2L * 60L * 1000L
+
+        internal fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
 
         fun hasReceiveSmsPermission(context: Context): Boolean {
             return ContextCompat.checkSelfPermission(

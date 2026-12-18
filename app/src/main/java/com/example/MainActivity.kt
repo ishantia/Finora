@@ -75,6 +75,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -150,6 +151,8 @@ import com.example.viewmodel.FinanceUiState
 import com.example.viewmodel.FinanceViewModel
 import com.example.widget.FinoraSummaryWidgetProvider
 import com.example.worker.FinoraAutomationEngine
+import com.example.worker.OccurrenceResult
+import com.example.worker.RecurringOccurrenceRunner
 import kotlinx.coroutines.launch
 
 private enum class RootScreenState { ONBOARDING_TUTORIAL, MAIN_APP }
@@ -694,27 +697,30 @@ private fun FinoraMainApp(
             }
     }
 
-    // Schedule periodic automation checks & run due recurring/debt checks on session start
-    LaunchedEffect(currentUserId) {
-        FinoraAutomationEngine.ensureChannel(context)
-        FinoraAutomationEngine.schedulePeriodicChecks(context)
-        val summary = FinoraAutomationEngine.runDueChecksForSession(
-            context = context,
-            userId = currentUserId,
-            dataSource = dataSourceForSession,
-            currency = customization.preferredCurrency
-        )
-        if (summary.autoRecordedCount > 0 || summary.debtRemindersSent > 0) {
-            recurringSchedules = recurringStore.loadSchedules(currentUserId)
-            debtRecords = debtsStore.loadRecords(currentUserId)
-        }
-        if (summary.autoRecordedCount > 0) {
-            val countStr = if (customization.language == AppLanguage.EN) {
-                "${summary.autoRecordedCount} recurring transaction(s) recorded automatically"
-            } else {
-                "${PersianCalendarUtils.toPersianDigits(summary.autoRecordedCount.toString())} تراکنش تکرارشونده به‌صورت خودکار ثبت شد"
+    // Recheck on resume as well as session start so denied occurrences can retry.
+    val automationLifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(currentUserId, automationLifecycleOwner) {
+        automationLifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            FinoraAutomationEngine.ensureChannel(context)
+            FinoraAutomationEngine.schedulePeriodicChecks(context)
+            val summary = FinoraAutomationEngine.runDueChecksForSession(
+                context = context,
+                userId = currentUserId,
+                dataSource = dataSourceForSession,
+                currency = customization.preferredCurrency
+            )
+            if (summary.autoRecordedCount > 0 || summary.debtRemindersSent > 0 || summary.schedulesRecovered > 0) {
+                recurringSchedules = recurringStore.loadSchedules(currentUserId)
+                debtRecords = debtsStore.loadRecords(currentUserId)
             }
-            viewModel.showFeedback(countStr)
+            if (summary.autoRecordedCount > 0) {
+                val countStr = if (customization.language == AppLanguage.EN) {
+                    "${summary.autoRecordedCount} recurring transaction(s) recorded automatically"
+                } else {
+                    "${PersianCalendarUtils.toPersianDigits(summary.autoRecordedCount.toString())} تراکنش تکرارشونده به‌صورت خودکار ثبت شد"
+                }
+                viewModel.showFeedback(countStr)
+            }
         }
     }
 
@@ -1155,6 +1161,7 @@ private fun FinoraMainApp(
                                     val targetAccId = sched.accountId.takeIf { id -> accs.any { it.id == id } }
                                         ?: accs.firstOrNull()?.id.orEmpty()
                                     if (targetAccId.isNotBlank()) {
+                                        val now = System.currentTimeMillis()
                                         viewModel.saveTransaction(
                                             existingId = null,
                                             title = sched.title,
@@ -1162,11 +1169,20 @@ private fun FinoraMainApp(
                                             type = sched.type,
                                             categoryId = sched.categoryId,
                                             accountId = targetAccId,
-                                            dateEpochMillis = System.currentTimeMillis(),
+                                            dateEpochMillis = now,
                                             note = sched.note.ifBlank { "ثبت از زمان‌بندی تکرارشونده" },
-                                            recurring = true
+                                            recurring = true,
+                                            persist = {
+                                                RecurringOccurrenceRunner.run(
+                                                    recurringStore, dataSourceForSession, currentUserId,
+                                                    sched, targetAccId, now, manual = true
+                                                ).mapCatching { outcome ->
+                                                    check(outcome != OccurrenceResult.STALE) { "زمان‌بندی تغییر کرده است" }
+                                                    Unit
+                                                }
+                                            }
                                         ) {
-                                            recurringSchedules = recurringStore.markExecutedAndAdvance(currentUserId, sched.id)
+                                            recurringSchedules = recurringStore.loadSchedules(currentUserId)
                                         }
                                     }
                                 },

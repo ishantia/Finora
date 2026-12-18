@@ -20,6 +20,7 @@ import com.example.data.DebtsAndInstallmentsStore
 import com.example.data.FinanceDataSource
 import com.example.data.LocalGuestFinanceRepository
 import com.example.data.RecurringSchedulesStore
+import com.example.data.TransactionQuotaExceeded
 import com.example.model.CurrencyUnit
 import com.example.model.TransactionType
 import com.example.util.AppPreferences
@@ -33,7 +34,9 @@ import java.util.concurrent.TimeUnit
 
 data class AutomationRunSummary(
     val autoRecordedCount: Int = 0,
-    val debtRemindersSent: Int = 0
+    val debtRemindersSent: Int = 0,
+    val schedulesRecovered: Int = 0,
+    val retryNeeded: Boolean = false
 )
 
 object FinoraAutomationEngine {
@@ -78,6 +81,8 @@ object FinoraAutomationEngine {
 
         var recordedCount = 0
         var remindersSent = 0
+        var recoveredCount = 0
+        var retryNeeded = false
 
         // 1. Process due recurring schedules
         val dueSchedules = recurringStore.findDueSchedules(userId, now)
@@ -91,21 +96,11 @@ object FinoraAutomationEngine {
                     id.isNotBlank() && accounts.any { it.id == id }
                 } ?: fallbackAccountId
 
-                if (schedule.autoRecord && targetAccountId.isNotBlank()) {
-                    val result = dataSource.addTransaction(
-                        userId = userId,
-                        title = schedule.title,
-                        amount = schedule.amount,
-                        type = schedule.type,
-                        categoryId = schedule.categoryId,
-                        accountId = targetAccountId,
-                        dateEpochMillis = now,
-                        yearMonth = PersianCalendarUtils.epochMillisToJalali(now).toYearMonthKey(),
-                        note = schedule.note.ifBlank { "ثبت خودکار تراکنش تکرارشونده (${schedule.frequency.labelFa})" },
-                        recurring = true
+                if (schedule.autoRecord) {
+                    val result = RecurringOccurrenceRunner.run(
+                        recurringStore, dataSource, userId, schedule, targetAccountId, now
                     )
-                    if (result.isSuccess) {
-                        recurringStore.markExecutedAndAdvance(userId, schedule.id, now)
+                    if (result.getOrNull() == OccurrenceResult.RECORDED) {
                         recordedCount++
                         val amountText = PersianCalendarUtils.formatAmount(schedule.amount, currency.symbolFa)
                         val typeWord = if (schedule.type == TransactionType.INCOME) "درآمد" else "هزینه"
@@ -115,8 +110,18 @@ object FinoraAutomationEngine {
                             title = "تراکنش تکرارشونده ثبت شد",
                             body = "$typeWord «${schedule.title}» به مبلغ $amountText به‌صورت خودکار ثبت شد."
                         )
+                    } else if (result.getOrNull() == OccurrenceResult.RECOVERED) {
+                        recoveredCount++
+                    } else if (result.exceptionOrNull() is TransactionQuotaExceeded) {
+                        postNotification(
+                            context, 86000 + (schedule.id.hashCode() and 0x0FFF),
+                            "ثبت خودکار انجام نشد",
+                            "اعتبار کافی نیست. زمان‌بندی برای تلاش بعدی حفظ شد."
+                        )
+                    } else if (result.isFailure) {
+                        retryNeeded = true
                     }
-                } else {
+                } else if (!schedule.autoRecord) {
                     val amountText = PersianCalendarUtils.formatAmount(schedule.amount, currency.symbolFa)
                     postNotification(
                         context = context,
@@ -124,8 +129,7 @@ object FinoraAutomationEngine {
                         title = "یادآور سررسید تراکنش تکرارشونده",
                         body = "موعد «${schedule.title}» ($amountText) فرا رسیده است. برای ثبت وارد فینورا شوید."
                     )
-                    recurringStore.markExecutedAndAdvance(userId, schedule.id, now)
-                    remindersSent++
+                    if (recurringStore.markExecutedAndAdvanceIfCurrent(userId, schedule, now)) remindersSent++
                 }
             }
         }
@@ -148,7 +152,9 @@ object FinoraAutomationEngine {
 
         return AutomationRunSummary(
             autoRecordedCount = recordedCount,
-            debtRemindersSent = remindersSent
+            debtRemindersSent = remindersSent,
+            schedulesRecovered = recoveredCount,
+            retryNeeded = retryNeeded
         )
     }
 
@@ -196,15 +202,17 @@ class FinoraAutomationWorker(
             val prefs = AppPreferences(applicationContext)
             val userId = LocalGuestFinanceRepository.GUEST_UID
             val dataSource = LocalGuestFinanceRepository.getInstance(applicationContext)
-            FinoraAutomationEngine.runDueChecksForSession(
+            val summary = FinoraAutomationEngine.runDueChecksForSession(
                 context = applicationContext,
                 userId = userId,
                 dataSource = dataSource,
                 currency = prefs.load().preferredCurrency
             )
-            Result.success()
+            if (summary.retryNeeded) Result.retry() else Result.success()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Log.w("FinoraAutomationWorker", "Automation worker failed", e)
+            Log.w("FinoraAutomationWorker", "Automation worker failed")
             Result.retry()
         }
     }
