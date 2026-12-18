@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.example.entitlement.DeviceIdentity
 import com.example.entitlement.EntitlementState
+import com.example.entitlement.EntitlementRead
+import com.example.entitlement.EntitlementStore
 import com.example.model.AccountType
 import com.example.model.CategoryBudget
 import com.example.model.CurrencyUnit
@@ -48,6 +50,11 @@ class LocalGuestFinanceRepository internal constructor(
         if (writeBlocked) Result.failure(LedgerPersistenceUncertain())
         else if (!ledgerReadable) Result.failure(IllegalStateException("Stored ledger is unreadable"))
         else block()
+    }
+
+    /** A failed commit may have changed the preferences cache without a durable write. */
+    internal suspend fun readEntitlementForPresentation(store: EntitlementStore): EntitlementRead = mutex.withLock {
+        if (writeBlocked || !ledgerReadable) EntitlementRead.Unavailable else store.read()
     }
 
     private fun commitOrThrow(editor: SharedPreferences.Editor) {

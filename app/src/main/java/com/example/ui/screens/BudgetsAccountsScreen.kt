@@ -155,6 +155,7 @@ fun BudgetsAccountsScreen(
     onToggleAppLockBiometric: (Boolean) -> Unit = {},
     onOpenPinSetup: () -> Unit = {},
     onOpenFinancialTools: () -> Unit = {},
+    onOpenPro: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -393,6 +394,10 @@ fun BudgetsAccountsScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(8.dp))
+                if (onOpenPro != null) {
+                    FinoraProSettingsEntry(onClick = onOpenPro)
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
                 Surface(
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,

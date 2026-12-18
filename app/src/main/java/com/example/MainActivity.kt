@@ -51,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -96,6 +97,7 @@ import com.example.data.RecurringSchedulesStore
 import com.example.data.SavingsGoal
 import com.example.data.SavingsGoalsStore
 import com.example.data.TransactionReceiptsStore
+import com.example.entitlement.FinoraProPresenter
 import com.example.model.BudgetAlertItem
 import com.example.model.BudgetAlertSeverity
 import com.example.model.BudgetProgressItem
@@ -126,6 +128,7 @@ import com.example.ui.components.SavingsGoalEditorSheet
 import com.example.ui.components.SetupPinDialog
 import com.example.ui.components.TestBankSmsSheet
 import com.example.ui.components.TransactionEditorSheet
+import com.example.ui.screens.readFinoraProPresentation
 import com.example.ui.components.TransferMoneySheet
 import com.example.ui.components.WhatsNewChangelogDialog
 import com.example.ui.screens.OnboardingTutorialScreen
@@ -147,6 +150,7 @@ import com.example.util.BudgetAlertPreferences
 import com.example.util.CsvExporter
 import com.example.util.LocalAppStrings
 import com.example.util.PersianCalendarUtils
+import com.example.util.ProText
 import com.example.viewmodel.FinanceUiState
 import com.example.viewmodel.FinanceViewModel
 import com.example.widget.FinoraSummaryWidgetProvider
@@ -430,7 +434,8 @@ private fun FinoraMainApp(
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: FinoraRoutes.ROUTE_DASHBOARD
-    val isDetailScreen = currentRoute == FinoraRoutes.ROUTE_VISUAL_PIE_REPORT || currentRoute.startsWith("tools")
+    val isDetailScreen = currentRoute == FinoraRoutes.ROUTE_VISUAL_PIE_REPORT ||
+        currentRoute == FinoraRoutes.ROUTE_PRO || currentRoute.startsWith("tools")
     val snackbarHostState = remember { SnackbarHostState() }
 
     // Sync display name if user updated it inside the Tutorial Walkthrough
@@ -792,6 +797,21 @@ private fun FinoraMainApp(
     LaunchedEffect(viewModel) {
         viewModel.feedbackMessages.collect { message ->
             snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    LaunchedEffect(viewModel, customization.language) {
+        viewModel.proNotices.collect { notice ->
+            val presentation = readFinoraProPresentation(context)
+            val message = FinoraProPresenter.noticeText(notice, presentation).localized(customization.language)
+            val beta = BuildConfig.FLAVOR == "experimental"
+            val result = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = if (beta) ProText.TITLE.localized(customization.language) else null
+            )
+            if (beta && result == SnackbarResult.ActionPerformed) {
+                navController.navigate(FinoraRoutes.ROUTE_PRO) { launchSingleTop = true }
+            }
         }
     }
 

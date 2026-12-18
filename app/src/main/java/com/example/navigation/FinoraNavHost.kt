@@ -30,6 +30,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.example.R
+import com.example.BuildConfig
 import com.example.backup.DriveBackupStatus
 import com.example.data.CustomCategorySpec
 import com.example.data.DebtRecord
@@ -48,6 +49,7 @@ import com.example.ui.screens.BudgetsAccountsScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.FinancialToolTab
 import com.example.ui.screens.FinancialToolsScreen
+import com.example.ui.screens.FinoraProScreen
 import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.TransactionsScreen
 import com.example.ui.screens.VisualPieReportScreen
@@ -68,6 +70,7 @@ object FinoraRoutes {
     const val ROUTE_TRANSACTIONS = "transactions"
     const val ROUTE_REPORTS = "reports"
     const val ROUTE_BUDGETS = "budgets"
+    const val ROUTE_PRO = "finora_pro"
     const val ROUTE_VISUAL_PIE_REPORT = "visual_pie_report"
     const val ROUTE_TOOLS_PATTERN = "tools/{tab}"
 
@@ -151,7 +154,7 @@ fun NavHostController.openFinancialTools(tab: FinancialToolTab = FinancialToolTa
 }
 
 private fun isDetailRoute(route: String?): Boolean =
-    route == FinoraRoutes.ROUTE_VISUAL_PIE_REPORT || route?.startsWith("tools") == true
+    route == FinoraRoutes.ROUTE_VISUAL_PIE_REPORT || route == FinoraRoutes.ROUTE_PRO || route?.startsWith("tools") == true
 
 private fun tabEnterTransition(motionEnabled: Boolean): EnterTransition {
     if (!motionEnabled) return EnterTransition.None
@@ -436,8 +439,17 @@ fun FinoraNavHost(
                 onToggleAppLock = onToggleAppLock,
                 onToggleAppLockBiometric = onToggleAppLockBiometric,
                 onOpenPinSetup = onOpenPinSetup,
-                onOpenFinancialTools = { navController.openFinancialTools(FinancialToolTab.DEBTS) }
+                onOpenFinancialTools = { navController.openFinancialTools(FinancialToolTab.DEBTS) },
+                onOpenPro = if (BuildConfig.FLAVOR == "experimental") {
+                    { navController.navigate(FinoraRoutes.ROUTE_PRO) { launchSingleTop = true } }
+                } else null
             )
+        }
+
+        if (BuildConfig.FLAVOR == "experimental") {
+            composable(route = FinoraRoutes.ROUTE_PRO) {
+                FinoraProScreen(onBack = { navController.popBackStack() })
+            }
         }
 
         composable(route = FinoraRoutes.ROUTE_VISUAL_PIE_REPORT) {

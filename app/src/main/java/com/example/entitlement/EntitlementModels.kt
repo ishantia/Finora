@@ -37,6 +37,14 @@ enum class EntitlementMode { INACTIVE, TRIAL, INITIAL_FREE, MONTHLY_FREE, PRO }
 
 data class QuotaView(val mode: EntitlementMode, val remainingCredits: Int? = null)
 
+/** Read-only display metadata produced by the same policy as quota enforcement. */
+data class QuotaPresentation(
+    val view: QuotaView,
+    val trialRemainingMillis: Long? = null,
+    val monthKey: String? = null,
+    val trialEnded: Boolean = false
+)
+
 sealed interface QuotaCharge {
     data class Allowed(val state: EntitlementState) : QuotaCharge
     data object Denied : QuotaCharge

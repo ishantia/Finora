@@ -2,6 +2,21 @@ package com.example.entitlement
 
 /** Pure calculations only. No clock reads, persistence, startup hooks or transaction mutations. */
 object QuotaPolicy {
+    fun presentation(state: EntitlementState, moment: QuotaMoment): QuotaPresentation {
+        val view = view(state, moment)
+        val effectiveTime = maxOf(moment.epochMillis, state.lastSeenEpochMillis ?: 0L)
+        val month = state.monthlyQuota?.let {
+            if (canAdvanceMonth(state, moment, it)) moment.monthKey else it.monthKey
+        }
+        return QuotaPresentation(
+            view = view,
+            trialRemainingMillis = if (view.mode == EntitlementMode.TRIAL)
+                state.trialEndsAtMillis!! - effectiveTime else null,
+            monthKey = if (view.mode == EntitlementMode.MONTHLY_FREE) month else null,
+            trialEnded = state.trialEndsAtMillis != null && effectiveTime >= state.trialEndsAtMillis
+        )
+    }
+
     /** Returns a proposed state. Only a future explicit activation flow may persist it. */
     fun startTrial(state: EntitlementState, moment: QuotaMoment, deviceHash: String): EntitlementState {
         state.validate()

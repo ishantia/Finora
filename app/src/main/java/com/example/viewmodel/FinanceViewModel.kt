@@ -4,6 +4,10 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.FinanceDataSource
+import com.example.data.EntitlementUnavailable
+import com.example.data.LedgerPersistenceUncertain
+import com.example.data.TransactionQuotaExceeded
+import com.example.entitlement.ProNotice
 import com.example.model.AccountType
 import com.example.model.AccountWithBalance
 import com.example.model.BudgetAlertItem
@@ -108,6 +112,19 @@ class FinanceViewModel(
 
     private val _feedbackMessages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val feedbackMessages: SharedFlow<String> = _feedbackMessages.asSharedFlow()
+
+    private val _proNotices = MutableSharedFlow<ProNotice>(extraBufferCapacity = 4)
+    val proNotices: SharedFlow<ProNotice> = _proNotices.asSharedFlow()
+
+    private fun reportProFailure(error: Throwable): Boolean {
+        val notice = when (error) {
+            is TransactionQuotaExceeded -> ProNotice.QUOTA
+            is EntitlementUnavailable, is LedgerPersistenceUncertain -> ProNotice.RECOVERY
+            else -> return false
+        }
+        _proNotices.tryEmit(notice)
+        return true
+    }
 
     private val _budgetAlertEvents = MutableSharedFlow<BudgetAlertItem>(extraBufferCapacity = 4)
     val budgetAlertEvents: SharedFlow<BudgetAlertItem> = _budgetAlertEvents.asSharedFlow()
@@ -599,7 +616,7 @@ class FinanceViewModel(
                 }
                 onComplete()
             }.onFailure { err ->
-                _feedbackMessages.tryEmit(err.localizedMessage ?: "خطا در ذخیره تراکنش")
+                if (!reportProFailure(err)) _feedbackMessages.tryEmit(err.localizedMessage ?: "خطا در ذخیره تراکنش")
             }
         }
     }
@@ -699,7 +716,7 @@ class FinanceViewModel(
                 _feedbackMessages.tryEmit("انتقال وجه با موفقیت ثبت شد")
                 onComplete()
             }.onFailure { err ->
-                _feedbackMessages.tryEmit(err.localizedMessage ?: "خطا در انتقال وجه")
+                if (!reportProFailure(err)) _feedbackMessages.tryEmit(err.localizedMessage ?: "خطا در انتقال وجه")
             }
         }
     }

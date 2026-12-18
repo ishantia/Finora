@@ -101,7 +101,7 @@ class EntitlementStore internal constructor(
 
     companion object {
         // Must match LocalGuestFinanceRepository's file for a future single-editor commit.
-        private const val LEDGER_PREFERENCES = "finora_guest_local_store"
+        internal const val LEDGER_PREFERENCES = "finora_guest_local_store"
         internal const val ENTITLEMENT_KEY = "finora_entitlement_v1"
     }
 }
