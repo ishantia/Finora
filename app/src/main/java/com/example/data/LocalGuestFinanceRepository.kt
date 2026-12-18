@@ -2,6 +2,8 @@ package com.example.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.entitlement.DeviceIdentity
+import com.example.entitlement.EntitlementState
 import com.example.model.AccountType
 import com.example.model.CategoryBudget
 import com.example.model.CurrencyUnit
@@ -24,18 +26,40 @@ import java.util.UUID
  * Stores all guest financial data on-device in SharedPreferences JSON without touching
  * Firestore or Firebase Anonymous Auth.
  */
-class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
-
-    private val prefs: SharedPreferences = context.applicationContext.getSharedPreferences(
-        PREFS_NAME,
-        Context.MODE_PRIVATE
+class LocalGuestFinanceRepository internal constructor(
+    private val prefs: SharedPreferences,
+    private val quota: RepositoryQuota?,
+    private val commitEditor: (SharedPreferences.Editor) -> Boolean = { it.commit() }
+) : FinanceDataSource {
+    private constructor(context: Context) : this(
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE), null
     )
+
     private val mutex = Mutex()
+    private var writeBlocked = false
+    private var ledgerReadable = true
 
     private val _profile = MutableStateFlow(loadProfile())
     private val _accounts = MutableStateFlow(loadAccounts())
     private val _transactions = MutableStateFlow(loadTransactions())
     private val _budgets = MutableStateFlow(loadBudgets())
+
+    private suspend fun writeLocked(block: () -> Result<Unit>): Result<Unit> = mutex.withLock {
+        if (writeBlocked) Result.failure(LedgerPersistenceUncertain())
+        else if (!ledgerReadable) Result.failure(IllegalStateException("Stored ledger is unreadable"))
+        else block()
+    }
+
+    private fun commitOrThrow(editor: SharedPreferences.Editor) {
+        try {
+            if (!commitEditor(editor)) throw LedgerPersistenceUncertain()
+        } catch (e: Exception) {
+            // SharedPreferences may already have changed its process-local cache. No subsequent
+            // editor from this repository may commit it before a cold process reload.
+            writeBlocked = true
+            throw if (e is LedgerPersistenceUncertain) e else LedgerPersistenceUncertain(e)
+        }
+    }
 
     override fun observeUserProfile(userId: String): Flow<UserProfile?> = _profile.asStateFlow()
     override fun observeAccounts(userId: String): Flow<List<FinanceAccount>> = _accounts.asStateFlow()
@@ -48,7 +72,7 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
         initialCurrency: CurrencyUnit,
         forceUpdateCurrency: Boolean
     ): Result<Unit> =
-        mutex.withLock {
+        writeLocked {
             try {
                 val now = Timestamp.now()
                 val existingProfile = _profile.value
@@ -62,8 +86,8 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
                         createdAt = now,
                         updatedAt = now
                     )
-                    _profile.value = created
                     persistProfile(created)
+                    _profile.value = created
                 } else {
                     val shouldUpdateName = displayName.isNotBlank() &&
                         displayName != "کاربر مهمان" &&
@@ -77,8 +101,8 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
                             currency = if (shouldUpdateCurrency) initialCurrency.raw else existingProfile.currency,
                             updatedAt = now
                         )
-                        _profile.value = updated
                         persistProfile(updated)
+                        _profile.value = updated
                     }
                 }
                 if (_accounts.value.isEmpty()) {
@@ -106,8 +130,8 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
                             updatedAt = now
                         )
                     )
-                    _accounts.value = starterAccounts
                     persistAccounts(starterAccounts)
+                    _accounts.value = starterAccounts
                 }
                 Result.success(Unit)
             } catch (e: Exception) {
@@ -120,7 +144,7 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
         displayName: String,
         currency: CurrencyUnit,
         monthlySavingsGoal: Long
-    ): Result<Unit> = mutex.withLock {
+    ): Result<Unit> = writeLocked {
         try {
             val now = Timestamp.now()
             val current = _profile.value
@@ -133,8 +157,8 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
                 createdAt = current?.createdAt ?: now,
                 updatedAt = now
             )
-            _profile.value = updated
             persistProfile(updated)
+            _profile.value = updated
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -152,32 +176,56 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
         dateEpochMillis: Long,
         note: String?,
         recurring: Boolean
-    ): Result<Unit> = mutex.withLock {
-        try {
-            val cleanTitle = title.trim().take(100)
-            require(cleanTitle.isNotEmpty()) { "عنوان تراکنش نمی‌تواند خالی باشد." }
-            require(amount in 1L..10_000_000_000_000L) { "مبلغ باید بزرگ‌تر از صفر باشد." }
-            require(accountId.isNotBlank()) { "لطفاً یک حساب انتخاب کنید." }
+    ): Result<Unit> = addTransactionsAtomically(listOf(LocalTransactionDraft(
+        title, amount, type, categoryId, accountId, yearMonth, dateEpochMillis, note, recurring
+    )))
 
-            val now = Timestamp.now()
-            val newTx = FinanceTransaction(
-                id = "guest_tx_${UUID.randomUUID().toString().replace("-", "").take(16)}",
-                userId = GUEST_UID,
-                title = cleanTitle,
-                amount = amount,
-                type = type.raw,
-                categoryId = categoryId.trim().take(40),
-                accountId = accountId.trim().take(128),
-                yearMonth = yearMonth,
-                dateEpochMillis = dateEpochMillis,
-                note = note?.trim()?.take(300)?.takeIf { it.isNotEmpty() },
-                recurring = recurring,
-                createdAt = now,
-                updatedAt = now
-            )
-            val updated = sortTransactions(_transactions.value + newTx)
-            _transactions.value = updated
-            persistTransactions(updated)
+    internal suspend fun addTransactionsAtomically(drafts: List<LocalTransactionDraft>): Result<Unit> =
+        insertBatch(drafts, chargeable = true)
+
+    /** Reserved for backup restoration. No quota is consumed. */
+    internal suspend fun restoreTransactionsAtomically(drafts: List<LocalTransactionDraft>): Result<Unit> =
+        insertBatch(drafts, chargeable = false)
+
+    private suspend fun insertBatch(drafts: List<LocalTransactionDraft>, chargeable: Boolean): Result<Unit> = writeLocked {
+        try {
+            if (drafts.isEmpty()) return@writeLocked Result.success(Unit)
+            val markers = if (drafts.any { it.operationId != null }) loadOperationMarkers() else null
+            val additions = mutableListOf<FinanceTransaction>()
+            for (draft in drafts) {
+                val cleanTitle = draft.title.trim().take(100)
+                require(cleanTitle.isNotEmpty()) { "عنوان تراکنش نمی‌تواند خالی باشد." }
+                require(draft.amount in 1L..10_000_000_000_000L) { "مبلغ باید بزرگ‌تر از صفر باشد." }
+                require(draft.accountId.isNotBlank()) { "لطفاً یک حساب انتخاب کنید." }
+                val cleanNote = draft.note?.trim()?.take(300)?.takeIf { it.isNotEmpty() }
+                if (draft.operationId != null) {
+                    val payload = JSONObject().apply {
+                        put("kind", if (chargeable) "transaction" else "restore")
+                        put("title", cleanTitle)
+                        put("amount", draft.amount)
+                        put("type", draft.type.raw)
+                        put("category", draft.categoryId.trim().take(40))
+                        put("account", draft.accountId.trim().take(128))
+                        put("month", draft.yearMonth)
+                        put("date", draft.dateEpochMillis)
+                        put("note", cleanNote ?: JSONObject.NULL)
+                        put("recurring", draft.recurring)
+                    }.toString()
+                    if (!claimOperation(checkNotNull(markers), draft.operationId, payload)) continue
+                }
+                val now = Timestamp.now()
+                additions += FinanceTransaction(
+                    id = newTransactionId(), userId = GUEST_UID, title = cleanTitle,
+                    amount = draft.amount, type = draft.type.raw,
+                    categoryId = draft.categoryId.trim().take(40), accountId = draft.accountId.trim().take(128),
+                    yearMonth = draft.yearMonth, dateEpochMillis = draft.dateEpochMillis,
+                    note = cleanNote, recurring = draft.recurring, createdAt = now, updatedAt = now
+                )
+            }
+            if (additions.isNotEmpty()) {
+                val nextQuota = if (chargeable) quota?.propose(additions.size) else null
+                commitLedger(sortTransactions(_transactions.value + additions), nextQuota, markers)
+            }
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -196,7 +244,7 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
         dateEpochMillis: Long,
         note: String?,
         recurring: Boolean
-    ): Result<Unit> = mutex.withLock {
+    ): Result<Unit> = writeLocked {
         try {
             val cleanTitle = title.trim().take(100)
             require(cleanTitle.isNotEmpty()) { "عنوان تراکنش نمی‌تواند خالی باشد." }
@@ -221,8 +269,7 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
                     } else tx
                 }
             )
-            _transactions.value = updated
-            persistTransactions(updated)
+            commitLedger(updated)
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -230,11 +277,10 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
     }
 
     override suspend fun deleteTransaction(userId: String, transactionId: String): Result<Unit> =
-        mutex.withLock {
+        writeLocked {
             try {
                 val updated = _transactions.value.filterNot { it.id == transactionId }
-                _transactions.value = updated
-                persistTransactions(updated)
+                commitLedger(updated)
                 Result.success(Unit)
             } catch (e: Exception) {
                 Result.failure(e)
@@ -249,15 +295,38 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
         yearMonth: String,
         dateEpochMillis: Long,
         note: String?
-    ): Result<Unit> = mutex.withLock {
+    ): Result<Unit> = transferWithOperationId(fromAccount, toAccount, amount, yearMonth, dateEpochMillis, note, null)
+
+    internal suspend fun transferWithOperationId(
+        fromAccount: FinanceAccount,
+        toAccount: FinanceAccount,
+        amount: Long,
+        yearMonth: String,
+        dateEpochMillis: Long,
+        note: String?,
+        operationId: String?
+    ): Result<Unit> = writeLocked {
         try {
             require(fromAccount.id != toAccount.id) { "حساب مبدا و مقصد نمی‌توانند یکسان باشند." }
             require(amount in 1L..10_000_000_000_000L) { "مبلغ انتقال باید بزرگ‌تر از صفر باشد." }
 
             val now = Timestamp.now()
             val cleanNote = note?.trim()?.take(300)?.takeIf { it.isNotEmpty() } ?: "انتقال وجه بین حساب‌ها"
+            val markers = if (operationId != null) loadOperationMarkers() else null
+            if (operationId != null) {
+                val payload = JSONObject().apply {
+                    put("kind", "transfer")
+                    put("from", fromAccount.id)
+                    put("to", toAccount.id)
+                    put("amount", amount)
+                    put("month", yearMonth)
+                    put("date", dateEpochMillis)
+                    put("note", cleanNote)
+                }.toString()
+                if (!claimOperation(checkNotNull(markers), operationId, payload)) return@writeLocked Result.success(Unit)
+            }
             val outTx = FinanceTransaction(
-                id = "guest_tx_${UUID.randomUUID().toString().replace("-", "").take(16)}",
+                id = newTransactionId(),
                 userId = GUEST_UID,
                 title = "انتقال به ${toAccount.name}".take(100),
                 amount = amount,
@@ -272,7 +341,7 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
                 updatedAt = now
             )
             val inTx = FinanceTransaction(
-                id = "guest_tx_${UUID.randomUUID().toString().replace("-", "").take(16)}",
+                id = newTransactionId(),
                 userId = GUEST_UID,
                 title = "انتقال از ${fromAccount.name}".take(100),
                 amount = amount,
@@ -287,8 +356,7 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
                 updatedAt = now
             )
             val updated = sortTransactions(_transactions.value + outTx + inTx)
-            _transactions.value = updated
-            persistTransactions(updated)
+            commitLedger(updated, quota?.propose(1), markers)
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -302,7 +370,7 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
         accountType: AccountType,
         initialBalance: Long,
         colorHex: String
-    ): Result<Unit> = mutex.withLock {
+    ): Result<Unit> = writeLocked {
         try {
             val cleanName = name.trim().take(60)
             require(cleanName.isNotEmpty()) { "نام حساب نمی‌تواند خالی باشد." }
@@ -336,8 +404,8 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
                     } else acc
                 }
             }
-            _accounts.value = updated
             persistAccounts(updated)
+            _accounts.value = updated
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -345,11 +413,11 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
     }
 
     override suspend fun deleteAccount(userId: String, accountId: String): Result<Unit> =
-        mutex.withLock {
+        writeLocked {
             try {
                 val updated = _accounts.value.filterNot { it.id == accountId }
-                _accounts.value = updated
                 persistAccounts(updated)
+                _accounts.value = updated
                 Result.success(Unit)
             } catch (e: Exception) {
                 Result.failure(e)
@@ -361,7 +429,7 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
         categoryId: String,
         yearMonth: String,
         limitAmount: Long
-    ): Result<Unit> = mutex.withLock {
+    ): Result<Unit> = writeLocked {
         try {
             require(limitAmount in 1L..10_000_000_000_000L) { "سقف بودجه باید بزرگ‌تر از صفر باشد." }
             val safeCat = categoryId.trim().take(40)
@@ -383,8 +451,8 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
                     updatedAt = now
                 )
             }
-            _budgets.value = updated
             persistBudgets(updated)
+            _budgets.value = updated
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -392,11 +460,11 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
     }
 
     override suspend fun deleteBudget(userId: String, budgetId: String): Result<Unit> =
-        mutex.withLock {
+        writeLocked {
             try {
                 val updated = _budgets.value.filterNot { it.id == budgetId }
-                _budgets.value = updated
                 persistBudgets(updated)
+                _budgets.value = updated
                 Result.success(Unit)
             } catch (e: Exception) {
                 Result.failure(e)
@@ -435,7 +503,7 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
             put("createdAtSec", profile.createdAt?.seconds ?: 0L)
             put("updatedAtSec", profile.updatedAt?.seconds ?: 0L)
         }
-        prefs.edit().putString(KEY_PROFILE, obj.toString()).commit()
+        commitOrThrow(prefs.edit().putString(KEY_PROFILE, obj.toString()))
     }
 
     private fun loadAccounts(): List<FinanceAccount> {
@@ -477,12 +545,12 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
                 }
             )
         }
-        prefs.edit().putString(KEY_ACCOUNTS, arr.toString()).commit()
+        commitOrThrow(prefs.edit().putString(KEY_ACCOUNTS, arr.toString()))
     }
 
     private fun loadTransactions(): List<FinanceTransaction> {
-        val raw = prefs.getString(KEY_TRANSACTIONS, null) ?: return emptyList()
         return try {
+            val raw = prefs.getString(KEY_TRANSACTIONS, null) ?: return emptyList()
             val arr = JSONArray(raw)
             sortTransactions(
                 (0 until arr.length()).map { idx ->
@@ -505,11 +573,13 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
                 }
             )
         } catch (_: Exception) {
+            // Never replace an unreadable ledger with an empty list on the next write.
+            ledgerReadable = false
             emptyList()
         }
     }
 
-    private fun persistTransactions(transactions: List<FinanceTransaction>) {
+    private fun serializeTransactions(transactions: List<FinanceTransaction>): String {
         val arr = JSONArray()
         transactions.forEach { tx ->
             arr.put(
@@ -529,8 +599,57 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
                 }
             )
         }
-        prefs.edit().putString(KEY_TRANSACTIONS, arr.toString()).commit()
+        return arr.toString()
     }
+
+    /** Called under mutex. All values share one editor and one checked disk commit. */
+    private fun commitLedger(
+        transactions: List<FinanceTransaction>,
+        nextQuota: EntitlementState? = null,
+        markers: Map<String, String>? = null
+    ) {
+        val editor = prefs.edit().putString(KEY_TRANSACTIONS, serializeTransactions(transactions))
+        if (nextQuota != null) checkNotNull(quota).prepare(editor, nextQuota)
+        if (markers != null) {
+            val json = JSONObject()
+            markers.forEach { (id, payload) -> json.put(id, payload) }
+            editor.putString(KEY_OPERATION_MARKERS, json.toString())
+        }
+        commitOrThrow(editor)
+        _transactions.value = transactions
+        if (nextQuota != null) quota?.publish(nextQuota)
+    }
+
+    private fun loadOperationMarkers(): MutableMap<String, String> {
+        val raw = prefs.getString(KEY_OPERATION_MARKERS, null) ?: return mutableMapOf()
+        val json = JSONObject(raw)
+        val result = mutableMapOf<String, String>()
+        val keys = json.keys()
+        val digest = Regex("[0-9a-f]{64}")
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val value = json.get(key) as? String ?: error("Invalid operation marker")
+            require(digest.matches(key) && digest.matches(value)) { "Invalid operation marker" }
+            result[key] = value
+        }
+        return result
+    }
+
+    /** Returns false for an identical committed occurrence. Markers survive ledger deletion. */
+    private fun claimOperation(markers: MutableMap<String, String>, id: String, payload: String): Boolean {
+        require(id.isNotBlank() && id.length <= 256) { "Invalid operation identifier" }
+        val key = DeviceIdentity.sha256(id)
+        val fingerprint = DeviceIdentity.sha256(payload)
+        val previous = markers[key]
+        if (previous != null) {
+            if (previous != fingerprint) throw OperationIdConflict()
+            return false
+        }
+        markers[key] = fingerprint
+        return true
+    }
+
+    private fun newTransactionId(): String = "guest_tx_${UUID.randomUUID().toString().replace("-", "").take(16)}"
 
     private fun loadBudgets(): List<CategoryBudget> {
         val raw = prefs.getString(KEY_BUDGETS, null) ?: return emptyList()
@@ -567,7 +686,7 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
                 }
             )
         }
-        prefs.edit().putString(KEY_BUDGETS, arr.toString()).commit()
+        commitOrThrow(prefs.edit().putString(KEY_BUDGETS, arr.toString()))
     }
 
     companion object {
@@ -576,6 +695,7 @@ class LocalGuestFinanceRepository(context: Context) : FinanceDataSource {
         private const val KEY_PROFILE = "guest_profile"
         private const val KEY_ACCOUNTS = "guest_accounts"
         private const val KEY_TRANSACTIONS = "guest_transactions"
+        private const val KEY_OPERATION_MARKERS = "finora_ledger_operation_markers_v1"
         private const val KEY_BUDGETS = "guest_budgets"
 
         @Volatile

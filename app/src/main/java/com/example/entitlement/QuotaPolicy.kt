@@ -27,7 +27,7 @@ object QuotaPolicy {
             return QuotaView(EntitlementMode.INITIAL_FREE, INITIAL_CREDITS - state.initialCreditsUsed)
         }
         val quota = checkNotNull(state.monthlyQuota)
-        val used = if (moment.monthKey > quota.monthKey) 0 else quota.creditsUsed
+        val used = if (canAdvanceMonth(state, moment, quota)) 0 else quota.creditsUsed
         return QuotaView(EntitlementMode.MONTHLY_FREE, MONTHLY_CREDITS - used)
     }
 
@@ -49,7 +49,7 @@ object QuotaPolicy {
         val previous = state.monthlyQuota
         val quota = when {
             previous == null -> MonthlyQuota(moment.monthKey)
-            moment.monthKey > previous.monthKey -> MonthlyQuota(moment.monthKey)
+            canAdvanceMonth(state, moment, previous) -> MonthlyQuota(moment.monthKey)
             else -> previous
         }
         if (monthlyCharge > MONTHLY_CREDITS - quota.creditsUsed) return QuotaCharge.Denied
@@ -59,4 +59,7 @@ object QuotaPolicy {
             lastSeenEpochMillis = seen
         ).validate())
     }
+
+    private fun canAdvanceMonth(state: EntitlementState, moment: QuotaMoment, quota: MonthlyQuota): Boolean =
+        moment.monthKey > quota.monthKey && moment.epochMillis >= (state.lastSeenEpochMillis ?: 0L)
 }
