@@ -98,6 +98,8 @@ import com.example.data.SavingsGoal
 import com.example.data.SavingsGoalsStore
 import com.example.data.TransactionReceiptsStore
 import com.example.entitlement.FinoraProPresenter
+import com.example.entitlement.EntitlementStore
+import com.example.entitlement.initialSetupName
 import com.example.model.BudgetAlertItem
 import com.example.model.BudgetAlertSeverity
 import com.example.model.BudgetProgressItem
@@ -158,6 +160,8 @@ import com.example.worker.FinoraAutomationEngine
 import com.example.worker.OccurrenceResult
 import com.example.worker.RecurringOccurrenceRunner
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private enum class RootScreenState { ONBOARDING_TUTORIAL, MAIN_APP }
 private enum class PendingDriveAction { NONE, BACKUP_NOW, RESTORE, ENABLE_AUTO_BACKUP }
@@ -305,6 +309,10 @@ private fun AppRoot(
     }
     var showTutorialReplay by remember { mutableStateOf(false) }
     var userDisplayName by remember { mutableStateOf(appPreferences.getUserDisplayName()) }
+    var setupSaving by remember { mutableStateOf(false) }
+    var setupError by remember { mutableStateOf(false) }
+    val setupScope = rememberCoroutineScope()
+    val setupContext = LocalContext.current.applicationContext
 
     LaunchedEffect(hadPriorInstall) {
         if (hadPriorInstall && !appPreferences.isOnboardingCompleted()) {
@@ -339,17 +347,39 @@ private fun AppRoot(
                     selectedCurrency = customization.preferredCurrency,
                     initialDisplayName = userDisplayName,
                     isReplayFromSettings = showTutorialReplay,
+                    setupError = setupError,
                     onLanguageSelected = onLanguageChange,
                     onCurrencySelected = onOnboardingCurrencyChange,
                     onComplete = { enteredName ->
-                        val cleaned = enteredName.trim()
-                        if (cleaned.isNotBlank() || showTutorialReplay) {
-                            appPreferences.setUserDisplayName(cleaned)
-                            userDisplayName = cleaned
+                        if (!setupSaving) {
+                            val replay = showTutorialReplay
+                            val firstRun = !replay && !onboardingCompleted && !hadPriorInstall &&
+                                !appPreferences.isOnboardingCompleted()
+                            val decision = initialSetupName(enteredName, firstRun, customization.language)
+                            setupSaving = true
+                            setupError = false
+                            setupScope.launch {
+                                val saved = if (decision.ownerGrant != null) {
+                                    withContext(Dispatchers.IO) {
+                                        LocalGuestFinanceRepository.getInstance(setupContext)
+                                            .grantBetaOwnerDuringSetup(decision.ownerGrant, EntitlementStore(setupContext))
+                                    }
+                                } else Result.success(false)
+                                if (saved.isFailure) {
+                                    setupError = true
+                                } else {
+                                    val cleaned = decision.displayName
+                                    if (cleaned.isNotBlank() || replay) {
+                                        appPreferences.setUserDisplayName(cleaned)
+                                        userDisplayName = cleaned
+                                    }
+                                    appPreferences.setOnboardingCompleted(true)
+                                    onboardingCompleted = true
+                                    showTutorialReplay = false
+                                }
+                                setupSaving = false
+                            }
                         }
-                        appPreferences.setOnboardingCompleted(true)
-                        onboardingCompleted = true
-                        showTutorialReplay = false
                     }
                 )
             }

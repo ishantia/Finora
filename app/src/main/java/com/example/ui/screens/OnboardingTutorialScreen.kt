@@ -83,6 +83,7 @@ import com.example.ui.theme.LocalFinanceColors
 import com.example.util.AppLanguage
 import com.example.util.LocalAppLanguage
 import com.example.util.LocalAppStrings
+import com.example.util.ProText
 import com.example.util.formatLocalizedDigits
 import com.example.util.localizedLabel
 import kotlinx.coroutines.launch
@@ -97,6 +98,7 @@ fun OnboardingTutorialScreen(
     selectedCurrency: CurrencyUnit,
     initialDisplayName: String,
     isReplayFromSettings: Boolean = false,
+    setupError: Boolean = false,
     onLanguageSelected: (AppLanguage) -> Unit,
     onCurrencySelected: (CurrencyUnit) -> Unit,
     onComplete: (displayName: String) -> Unit,
@@ -190,6 +192,13 @@ fun OnboardingTutorialScreen(
                         .padding(vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    if (setupError) {
+                        Text(
+                            ProText.SETUP_ERROR.localized(language),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
                     when (page) {
                         0 -> WelcomeAndQuickSetupSlide(
                             selectedLanguage = selectedLanguage,
@@ -509,6 +518,24 @@ private fun WelcomeAndQuickSetupSlide(
                     color = Color.White.copy(alpha = 0.86f),
                     textAlign = TextAlign.Center
                 )
+            }
+        }
+    }
+
+    if (!isReplayFromSettings) {
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth().testTag("onboarding_trial_intro")
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(ProText.TRIAL_INTRO_TITLE.localized(language), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(ProText.TRIAL_INTRO_ACCESS.localized(language), style = MaterialTheme.typography.bodyMedium)
+                Text(ProText.TRIAL_INTRO_PAYMENT.localized(language), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

@@ -20,6 +20,7 @@ object QuotaPolicy {
     /** Returns a proposed state. Only a future explicit activation flow may persist it. */
     fun startTrial(state: EntitlementState, moment: QuotaMoment, deviceHash: String): EntitlementState {
         state.validate()
+        if (state.betaOwnerGrant != null) return state
         require(isSha256(deviceHash))
         require(state.deviceHash == null || state.deviceHash == deviceHash)
         if (state.trialStartedAtMillis != null) return state
@@ -34,10 +35,12 @@ object QuotaPolicy {
 
     fun view(state: EntitlementState, moment: QuotaMoment): QuotaView {
         state.validate()
-        if (state.ownership != null) return QuotaView(EntitlementMode.PRO)
-        val end = state.trialEndsAtMillis ?: return QuotaView(EntitlementMode.INACTIVE)
+        if (state.ownership != null || state.betaOwnerGrant == BetaOwnerGrant.PRO) return QuotaView(EntitlementMode.PRO)
         val effectiveTime = maxOf(moment.epochMillis, state.lastSeenEpochMillis ?: 0L)
-        if (effectiveTime < end) return QuotaView(EntitlementMode.TRIAL)
+        if (state.betaOwnerGrant != BetaOwnerGrant.FREE) {
+            val end = state.trialEndsAtMillis ?: return QuotaView(EntitlementMode.INACTIVE)
+            if (effectiveTime < end) return QuotaView(EntitlementMode.TRIAL)
+        }
         if (state.initialCreditsUsed < INITIAL_CREDITS) {
             return QuotaView(EntitlementMode.INITIAL_FREE, INITIAL_CREDITS - state.initialCreditsUsed)
         }

@@ -6,6 +6,8 @@ import com.example.entitlement.DeviceIdentity
 import com.example.entitlement.EntitlementState
 import com.example.entitlement.EntitlementRead
 import com.example.entitlement.EntitlementStore
+import com.example.entitlement.BetaOwnerAccess
+import com.example.entitlement.BetaOwnerGrant
 import com.example.model.AccountType
 import com.example.model.CategoryBudget
 import com.example.model.CurrencyUnit
@@ -34,7 +36,8 @@ class LocalGuestFinanceRepository internal constructor(
     private val commitEditor: (SharedPreferences.Editor) -> Boolean = { it.commit() }
 ) : FinanceDataSource {
     private constructor(context: Context) : this(
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE), null
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
+        BetaOwnerAccess.repositoryQuota(context)
     )
 
     private val mutex = Mutex()
@@ -55,6 +58,26 @@ class LocalGuestFinanceRepository internal constructor(
     /** A failed commit may have changed the preferences cache without a durable write. */
     internal suspend fun readEntitlementForPresentation(store: EntitlementStore): EntitlementRead = mutex.withLock {
         if (writeBlocked || !ledgerReadable) EntitlementRead.Unavailable else store.read()
+    }
+
+    /** First-run only. Existing ledger or entitlement history is never replaced. */
+    internal suspend fun grantBetaOwnerDuringSetup(
+        grant: BetaOwnerGrant, store: EntitlementStore
+    ): Result<Boolean> = mutex.withLock {
+        runCatching {
+            check(BetaOwnerAccess.supported) { "Beta owner access unavailable" }
+            if (writeBlocked || !ledgerReadable) throw LedgerPersistenceUncertain()
+            when (store.read()) {
+                EntitlementRead.Unavailable -> throw EntitlementUnavailable()
+                is EntitlementRead.Available -> return@runCatching false
+                EntitlementRead.Missing -> Unit
+            }
+            if (_profile.value != null || _accounts.value.isNotEmpty() || _transactions.value.isNotEmpty()) {
+                return@runCatching false
+            }
+            commitOrThrow(store.prepareWrite(prefs.edit(), EntitlementState(betaOwnerGrant = grant)))
+            true
+        }
     }
 
     private fun commitOrThrow(editor: SharedPreferences.Editor) {

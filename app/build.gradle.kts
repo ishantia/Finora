@@ -1,4 +1,13 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.security.KeyFactory
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.security.spec.MGF1ParameterSpec
+import java.security.spec.X509EncodedKeySpec
+import java.util.Base64
+import javax.crypto.Cipher
+import javax.crypto.spec.OAEPParameterSpec
+import javax.crypto.spec.PSource
 
 plugins {
   alias(libs.plugins.android.application)
@@ -7,6 +16,31 @@ plugins {
   alias(libs.plugins.secrets)
   alias(libs.plugins.google.services)
 }
+
+// Generate only for experimental tasks. Plaintext phrases never enter generated sources or logs.
+val betaOwnerFields: Map<String, String> = if (
+  gradle.startParameter.taskNames.isEmpty() ||
+  gradle.startParameter.taskNames.any { !it.contains("production", ignoreCase = true) }
+) {
+  val publicBytes = Base64.getDecoder().decode(rootProject.file("tools/finora-beta-owner-public-key.txt").readText().trim())
+  val publicKey = KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(publicBytes))
+  val random = SecureRandom()
+  val adjectives = listOf("calm", "warm", "soft", "mild", "cool", "vast", "pale", "deep",
+    "wild", "slow", "fast", "bold", "neat", "kind", "fine", "rich")
+  val nouns = listOf("moon", "star", "lake", "leaf", "dune", "wind", "rain", "snow",
+    "hill", "pine", "fern", "bird", "fish", "wave", "rock", "mist")
+  fun phrase() = (1..6).joinToString(" ") { adjectives[random.nextInt(16)] + nouns[random.nextInt(16)] }
+  fun digest(value: String) = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+    .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+  val pro = phrase()
+  var free = phrase()
+  while (free == pro) free = phrase()
+  val cipher = Cipher.getInstance("RSA/ECB/OAEPPadding")
+  cipher.init(Cipher.ENCRYPT_MODE, publicKey, OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256, PSource.PSpecified.DEFAULT))
+  val envelope = Base64.getEncoder().encodeToString(cipher.doFinal("$pro\n$free".toByteArray(Charsets.UTF_8)))
+  mapOf("BETA_OWNER_PRO_HASH" to digest(pro), "BETA_OWNER_FREE_HASH" to digest(free),
+    "BETA_OWNER_ENVELOPE" to "FINORA_OWNER_V1:$envelope")
+} else emptyMap()
 
 android {
   namespace = "com.example"
@@ -38,6 +72,9 @@ android {
       applicationIdSuffix = ".beta"
       versionCode = productionVersionCode * 100_000 + betaRunNumber
       versionNameSuffix = "-beta"
+      for (field in listOf("BETA_OWNER_PRO_HASH", "BETA_OWNER_FREE_HASH", "BETA_OWNER_ENVELOPE")) {
+        buildConfigField("String", field, "\"" + betaOwnerFields[field].orEmpty() + "\"")
+      }
     }
   }
 
@@ -109,6 +146,12 @@ secrets {
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
+
+// Beta CI also checks the production debug flavor's owner-access isolation.
+// This does not assemble or publish a production release.
+tasks.matching { it.name == "testExperimentalDebugUnitTest" }.configureEach {
+  dependsOn("testProductionDebugUnitTest")
+}
 
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.

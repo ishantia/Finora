@@ -4,7 +4,7 @@ import com.example.util.AppLanguage
 import com.example.util.ProText
 import com.example.util.formatLocalizedDigits
 
-enum class ProStatus { INACTIVE, TRIAL, INITIAL, MONTHLY, OWNED, RECOVERY }
+enum class ProStatus { INACTIVE, TRIAL, INITIAL, MONTHLY, OWNED, OWNER_PRO, RECOVERY }
 
 data class ProPresentation(
     val status: ProStatus,
@@ -21,7 +21,7 @@ object FinoraProPresenter {
         val state = (read as? EntitlementRead.Available)?.state ?: return ProPresentation(ProStatus.RECOVERY)
         return try {
             val policy = QuotaPolicy.presentation(state, moment)
-            if (policy.view.mode == EntitlementMode.PRO &&
+            if (policy.view.mode == EntitlementMode.PRO && state.betaOwnerGrant != BetaOwnerGrant.PRO &&
                 (state.ownership == null || state.ownership.verifiedAtMillis <= 0 ||
                     state.ownership.verifiedAtMillis < state.ownership.purchasedAtMillis)
             ) return ProPresentation(ProStatus.RECOVERY)
@@ -31,7 +31,7 @@ object FinoraProPresenter {
                     EntitlementMode.TRIAL -> ProStatus.TRIAL
                     EntitlementMode.INITIAL_FREE -> ProStatus.INITIAL
                     EntitlementMode.MONTHLY_FREE -> ProStatus.MONTHLY
-                    EntitlementMode.PRO -> ProStatus.OWNED
+                    EntitlementMode.PRO -> if (state.betaOwnerGrant == BetaOwnerGrant.PRO) ProStatus.OWNER_PRO else ProStatus.OWNED
                 },
                 remainingCredits = policy.view.remainingCredits,
                 trialRemainingMillis = policy.trialRemainingMillis,

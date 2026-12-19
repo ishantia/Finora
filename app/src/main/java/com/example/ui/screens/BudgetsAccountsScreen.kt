@@ -182,6 +182,10 @@ fun BudgetsAccountsScreen(
                 )
             }
 
+            if (onOpenPro != null) {
+                item { FinoraProSettingsEntry(onClick = onOpenPro) }
+            }
+
             item {
                 JalaliMonthSelector(
                     yearMonth = state.selectedYearMonth,
@@ -394,10 +398,6 @@ fun BudgetsAccountsScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                if (onOpenPro != null) {
-                    FinoraProSettingsEntry(onClick = onOpenPro)
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
                 Surface(
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,

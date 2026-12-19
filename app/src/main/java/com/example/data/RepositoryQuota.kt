@@ -31,12 +31,20 @@ internal data class LocalTransactionDraft(
 )
 
 /** Used only inside the local repository's write lock. No initialization or activation occurs here. */
-internal class RepositoryQuota(private val store: EntitlementStore, private val clock: EntitlementClock) {
+internal class RepositoryQuota(
+    private val store: EntitlementStore,
+    private val ownerOnly: Boolean = false,
+    private val clock: EntitlementClock
+) {
     private val published = MutableStateFlow<EntitlementState?>(null)
     val state = published.asStateFlow()
 
     fun propose(count: Int): EntitlementState? {
-        val current = (store.read() as? EntitlementRead.Available)?.state ?: throw EntitlementUnavailable()
+        val read = store.read()
+        if (ownerOnly && read == EntitlementRead.Missing) return null
+        val current = (read as? EntitlementRead.Available)?.state ?: throw EntitlementUnavailable()
+        // The preview stays inactive for ordinary installations.
+        if (ownerOnly && current.betaOwnerGrant == null) return null
         val moment = clock.now()
         if (QuotaPolicy.view(current, moment).mode == EntitlementMode.INACTIVE) return null
         return when (val charge = QuotaPolicy.charge(current, moment, count)) {

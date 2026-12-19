@@ -63,6 +63,7 @@ class EntitlementStore internal constructor(
                 .put("verifiedAtMillis", it.verifiedAtMillis)
         } ?: JSONObject.NULL)
         put("lastSeenEpochMillis", state.lastSeenEpochMillis ?: JSONObject.NULL)
+        state.betaOwnerGrant?.let { put("betaOwnerGrant", it.name) }
     }.toString()
 
     private fun decode(raw: String): EntitlementState {
@@ -95,7 +96,9 @@ class EntitlementStore internal constructor(
             ownership = nested("ownership")?.let {
                 ProOwnership(it.get("purchaseTokenHash") as String, nestedLong(it, "purchasedAtMillis"), nestedLong(it, "verifiedAtMillis"))
             },
-            lastSeenEpochMillis = optionalNumber("lastSeenEpochMillis")
+            lastSeenEpochMillis = optionalNumber("lastSeenEpochMillis"),
+            betaOwnerGrant = if (!obj.has("betaOwnerGrant") || obj.isNull("betaOwnerGrant")) null
+                else BetaOwnerGrant.valueOf(obj.getString("betaOwnerGrant"))
         ).validate()
     }
 

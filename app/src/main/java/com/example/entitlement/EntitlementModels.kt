@@ -14,8 +14,11 @@ data class EntitlementState(
     val initialCreditsUsed: Int = 0,
     val monthlyQuota: MonthlyQuota? = null,
     val ownership: ProOwnership? = null,
-    val lastSeenEpochMillis: Long? = null
+    val lastSeenEpochMillis: Long? = null,
+    val betaOwnerGrant: BetaOwnerGrant? = null
 )
+
+enum class BetaOwnerGrant { PRO, FREE }
 
 data class MonthlyQuota(val monthKey: String, val creditsUsed: Int = 0)
 
@@ -57,6 +60,10 @@ internal fun isSha256(value: String): Boolean = Regex("[0-9a-f]{64}").matches(va
 
 internal fun EntitlementState.validate(): EntitlementState {
     require(schemaVersion == ENTITLEMENT_SCHEMA_VERSION) { "Unsupported entitlement schema" }
+    if (betaOwnerGrant != null) {
+        require(BetaOwnerAccess.supported && ownership == null && trialStartedAtMillis == null)
+        if (betaOwnerGrant == BetaOwnerGrant.PRO) require(initialCreditsUsed == 0 && monthlyQuota == null)
+    }
     require(deviceHash == null || isSha256(deviceHash))
     require((trialStartedAtMillis == null) == (trialEndsAtMillis == null))
     if (trialStartedAtMillis != null && trialEndsAtMillis != null) {
@@ -65,7 +72,7 @@ internal fun EntitlementState.validate(): EntitlementState {
         require(trialEndsAtMillis == trialStartedAtMillis + TRIAL_DURATION_MILLIS)
     }
     require(initialCreditsUsed in 0..INITIAL_CREDITS)
-    require(trialStartedAtMillis != null || initialCreditsUsed == 0)
+    require(trialStartedAtMillis != null || betaOwnerGrant == BetaOwnerGrant.FREE || initialCreditsUsed == 0)
     require((initialCreditsUsed == INITIAL_CREDITS) == (monthlyQuota != null))
     monthlyQuota?.let {
         require(isValidMonthKey(it.monthKey) && it.creditsUsed in 0..MONTHLY_CREDITS)

@@ -193,6 +193,7 @@ private fun ProStatusContent(state: ProPresentation, language: AppLanguage) {
         ProStatus.INITIAL -> ProText.INITIAL
         ProStatus.MONTHLY -> ProText.MONTHLY
         ProStatus.OWNED -> ProText.PRO
+        ProStatus.OWNER_PRO -> ProText.OWNER_PRO
         ProStatus.RECOVERY -> ProText.RECOVERY
     }
     Text(text(label), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
@@ -209,7 +210,7 @@ private fun ProStatusContent(state: ProPresentation, language: AppLanguage) {
                 Text(text(if (state.remainingCredits == 0) ProText.MONTHLY_END else ProText.INITIAL_END), style = MaterialTheme.typography.bodyMedium)
             }
         }
-        ProStatus.OWNED -> Text(text(ProText.PRO_ACCESS))
+        ProStatus.OWNED, ProStatus.OWNER_PRO -> Text(text(ProText.PRO_ACCESS))
         ProStatus.RECOVERY -> Text(text(ProText.RECOVERY_DETAIL), style = MaterialTheme.typography.bodyMedium)
         ProStatus.INACTIVE -> Unit
     }
