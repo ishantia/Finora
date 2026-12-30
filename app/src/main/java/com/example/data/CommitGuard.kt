@@ -6,6 +6,7 @@ import android.system.OsConstants
 import com.example.entitlement.DeviceIdentity
 import org.json.JSONObject
 import java.io.File
+import java.io.FileDescriptor
 import java.io.FileOutputStream
 import java.io.IOException
 
@@ -213,8 +214,32 @@ internal interface GuardStorage {
     fun deleteGuardIdempotent()
 }
 
+internal interface DirectorySyncOps {
+    fun openReadOnly(path: String): FileDescriptor
+    fun isDirectory(fd: FileDescriptor): Boolean
+    fun fsync(fd: FileDescriptor)
+    fun close(fd: FileDescriptor)
+}
+
+internal object PlatformDirectorySyncOps : DirectorySyncOps {
+    override fun openReadOnly(path: String): FileDescriptor =
+        Os.open(path, OsConstants.O_RDONLY, 0)
+
+    override fun isDirectory(fd: FileDescriptor): Boolean =
+        OsConstants.S_ISDIR(Os.fstat(fd).st_mode)
+
+    override fun fsync(fd: FileDescriptor) {
+        Os.fsync(fd)
+    }
+
+    override fun close(fd: FileDescriptor) {
+        Os.close(fd)
+    }
+}
+
 internal class AndroidGuardStorage(
-    private val directory: File
+    private val directory: File,
+    private val dirSyncOps: DirectorySyncOps = PlatformDirectorySyncOps
 ) : GuardStorage {
     private val guardFile = File(directory, COMMIT_GUARD_FILE_NAME)
     private val tempFile = File(directory, COMMIT_GUARD_TEMP_NAME)
@@ -265,17 +290,24 @@ internal class AndroidGuardStorage(
     }
 
     private fun syncDirectoryIfSupported() {
+        if (!directory.isDirectory) {
+            throw IOException("Guard path is not a directory")
+        }
         val fd = try {
-            Os.open(directory.absolutePath, OsConstants.O_RDONLY or OsConstants.O_DIRECTORY, 0)
+            dirSyncOps.openReadOnly(directory.absolutePath)
         } catch (e: ErrnoException) {
-            if (isUnsupportedDirSyncErrno(e.errno)) {
-                directorySyncSupported = false
-                return
-            }
             throw IOException("Failed to open guard directory for fsync: ${e.errno}", e)
         }
         try {
-            Os.fsync(fd)
+            val isDir = try {
+                dirSyncOps.isDirectory(fd)
+            } catch (e: ErrnoException) {
+                throw IOException("Failed to stat guard directory fd before fsync: ${e.errno}", e)
+            }
+            if (!isDir) {
+                throw IOException("Opened guard path is not a directory")
+            }
+            dirSyncOps.fsync(fd)
         } catch (e: ErrnoException) {
             if (isUnsupportedDirSyncErrno(e.errno)) {
                 directorySyncSupported = false
@@ -284,7 +316,7 @@ internal class AndroidGuardStorage(
             throw IOException("Guard directory fsync failed: ${e.errno}", e)
         } finally {
             try {
-                Os.close(fd)
+                dirSyncOps.close(fd)
             } catch (_: ErrnoException) {
                 // Closing a read-only directory fd after fsync cannot invalidate the completed sync.
             }

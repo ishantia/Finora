@@ -14,6 +14,7 @@ import com.example.entitlement.ProcessIdentity
 import com.example.entitlement.QuotaCharge
 import com.example.entitlement.QuotaPolicy
 import com.example.entitlement.TrialActivationResult
+import com.example.entitlement.validate
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -241,8 +242,9 @@ internal class ProtectedStorageCoordinator internal constructor(
                     throw TransactionQuotaExceededException()
                 }
                 is QuotaCharge.Allowed -> {
-                    updatedEntitlementState = chargeResult.state.copy(protectedRevision = proposedRev).validate()
-                    resultingEntitlementRead = EntitlementRead.Available(updatedEntitlementState)
+                    val nextState = chargeResult.state.copy(protectedRevision = proposedRev).validate()
+                    updatedEntitlementState = nextState
+                    resultingEntitlementRead = EntitlementRead.Available(nextState)
                 }
             }
         } else {
@@ -253,8 +255,9 @@ internal class ProtectedStorageCoordinator internal constructor(
                         reading = reading,
                         processAnchor = effectiveAnchor
                     ) ?: currentEntitlement.state
-                    updatedEntitlementState = observed.copy(protectedRevision = proposedRev).validate()
-                    resultingEntitlementRead = EntitlementRead.Available(updatedEntitlementState)
+                    val nextState = observed.copy(protectedRevision = proposedRev).validate()
+                    updatedEntitlementState = nextState
+                    resultingEntitlementRead = EntitlementRead.Available(nextState)
                 }
                 EntitlementRead.Missing -> {
                     if (
@@ -264,7 +267,7 @@ internal class ProtectedStorageCoordinator internal constructor(
                     ) {
                         val hash = deviceHashProvider()
                         if (hash != null && isHexSha256(hash)) {
-                            updatedEntitlementState = EntitlementState(
+                            val nextState = EntitlementState(
                                 protectedRevision = proposedRev,
                                 deviceHash = hash,
                                 lastSeenEpochMillis = reading.epochMillis,
@@ -272,8 +275,9 @@ internal class ProtectedStorageCoordinator internal constructor(
                                 anchorElapsedRealtimeMillis = if (reading.bootIdentity != null) reading.elapsedRealtimeMillis else null,
                                 bootIdentity = reading.bootIdentity
                             ).validate()
+                            updatedEntitlementState = nextState
                             initializingEntitlement = true
-                            resultingEntitlementRead = EntitlementRead.Available(updatedEntitlementState)
+                            resultingEntitlementRead = EntitlementRead.Available(nextState)
                         }
                     }
                 }
@@ -284,13 +288,14 @@ internal class ProtectedStorageCoordinator internal constructor(
             }
         }
 
+        val stateToPersist = updatedEntitlementState
         val hasCallerMarker = opIdHash != null && opFingerprint != null
         val entitlementContentChanged = when {
             initializingEntitlement -> true
             chargeCount > 0 -> true
-            updatedEntitlementState == null -> false
+            stateToPersist == null -> false
             currentEntitlement is EntitlementRead.Available -> {
-                updatedEntitlementState.copy(protectedRevision = currentEntitlement.state.protectedRevision) != currentEntitlement.state
+                stateToPersist.copy(protectedRevision = currentEntitlement.state.protectedRevision) != currentEntitlement.state
             }
             else -> true
         }
@@ -302,8 +307,8 @@ internal class ProtectedStorageCoordinator internal constructor(
             )
         }
 
-        if (updatedEntitlementState != null) {
-            next[KEY_ENTITLEMENT] = entitlementStore.encryptState(updatedEntitlementState)
+        if (stateToPersist != null) {
+            next[KEY_ENTITLEMENT] = entitlementStore.encryptState(stateToPersist)
             next[KEY_ENTITLEMENT_REVISION] = proposedRev.toString()
             next[KEY_INITIALIZED] = MARKER_TRUE
         }
@@ -457,8 +462,9 @@ internal class ProtectedStorageCoordinator internal constructor(
                     throw TransactionQuotaExceededException()
                 }
                 is QuotaCharge.Allowed -> {
-                    updatedEntitlementState = chargeResult.state.copy(protectedRevision = proposedRev).validate()
-                    resultingEntitlementRead = EntitlementRead.Available(updatedEntitlementState)
+                    val nextState = chargeResult.state.copy(protectedRevision = proposedRev).validate()
+                    updatedEntitlementState = nextState
+                    resultingEntitlementRead = EntitlementRead.Available(nextState)
                 }
             }
         } else {
@@ -469,8 +475,9 @@ internal class ProtectedStorageCoordinator internal constructor(
                         reading = reading,
                         processAnchor = effectiveAnchor
                     ) ?: currentEntitlement.state
-                    updatedEntitlementState = observed.copy(protectedRevision = proposedRev).validate()
-                    resultingEntitlementRead = EntitlementRead.Available(updatedEntitlementState)
+                    val nextState = observed.copy(protectedRevision = proposedRev).validate()
+                    updatedEntitlementState = nextState
+                    resultingEntitlementRead = EntitlementRead.Available(nextState)
                 }
                 EntitlementRead.Missing -> {
                     if (
@@ -480,7 +487,7 @@ internal class ProtectedStorageCoordinator internal constructor(
                     ) {
                         val hash = deviceHashProvider()
                         if (hash != null && isHexSha256(hash)) {
-                            updatedEntitlementState = EntitlementState(
+                            val nextState = EntitlementState(
                                 protectedRevision = proposedRev,
                                 deviceHash = hash,
                                 lastSeenEpochMillis = reading.epochMillis,
@@ -488,8 +495,9 @@ internal class ProtectedStorageCoordinator internal constructor(
                                 anchorElapsedRealtimeMillis = if (reading.bootIdentity != null) reading.elapsedRealtimeMillis else null,
                                 bootIdentity = reading.bootIdentity
                             ).validate()
+                            updatedEntitlementState = nextState
                             initializingEntitlement = true
-                            resultingEntitlementRead = EntitlementRead.Available(updatedEntitlementState)
+                            resultingEntitlementRead = EntitlementRead.Available(nextState)
                         }
                     }
                 }
@@ -497,8 +505,8 @@ internal class ProtectedStorageCoordinator internal constructor(
             }
         }
 
-        if (updatedEntitlementState != null) {
-            next[KEY_ENTITLEMENT] = entitlementStore.encryptState(updatedEntitlementState)
+        updatedEntitlementState?.let { stateToPersist ->
+            next[KEY_ENTITLEMENT] = entitlementStore.encryptState(stateToPersist)
             next[KEY_ENTITLEMENT_REVISION] = proposedRev.toString()
             next[KEY_INITIALIZED] = MARKER_TRUE
         }

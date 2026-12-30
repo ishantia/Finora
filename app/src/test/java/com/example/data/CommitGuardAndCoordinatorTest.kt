@@ -1,6 +1,8 @@
 package com.example.data
 
 import android.content.Context
+import android.system.ErrnoException
+import android.system.OsConstants
 import androidx.test.core.app.ApplicationProvider
 import com.example.entitlement.ClockReading
 import com.example.entitlement.DeviceIdentity
@@ -22,6 +24,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
+import java.io.FileDescriptor
 import java.io.IOException
 import java.util.UUID
 
@@ -543,5 +546,96 @@ class CommitGuardAndCoordinatorTest {
         )
         assertTrue(ambCoord.isQuarantined)
         assertTrue(ambGuard.hasGuard())
+    }
+
+    @Test
+    fun directorySyncVerifiesDirectoryPropagatesErrorsAndAlwaysClosesFd() {
+        val guardDir = File(tempDir, "dirsync").apply { mkdirs() }
+        val payload = CommitGuardRecord(
+            operationIdHash = "1".repeat(64),
+            operationFingerprint = "2".repeat(64),
+            previousRevision = 0L,
+            proposedRevision = 1L,
+            beforeFingerprint = "3".repeat(64),
+            afterFingerprint = "4".repeat(64),
+            initializing = false,
+            expectsMarker = false
+        ).encodeEnvelope()
+
+        fun fakeOps(
+            isDir: Boolean = true,
+            fsyncError: ErrnoException? = null,
+            openError: ErrnoException? = null
+        ): Triple<DirectorySyncOps, MutableList<String>, FileDescriptor> {
+            val events = mutableListOf<String>()
+            val fd = FileDescriptor()
+            val ops = object : DirectorySyncOps {
+                override fun openReadOnly(path: String): FileDescriptor {
+                    events += "open"
+                    if (openError != null) throw openError
+                    return fd
+                }
+
+                override fun isDirectory(fd: FileDescriptor): Boolean {
+                    events += "isDirectory"
+                    return isDir
+                }
+
+                override fun fsync(fd: FileDescriptor) {
+                    events += "fsync"
+                    if (fsyncError != null) throw fsyncError
+                }
+
+                override fun close(fd: FileDescriptor) {
+                    events += "close"
+                }
+            }
+            return Triple(ops, events, fd)
+        }
+
+        // 1. Success verifies directory, fsyncs, and closes fd.
+        val (okOps, okEvents, _) = fakeOps()
+        val okStorage = AndroidGuardStorage(guardDir, okOps)
+        okStorage.writeGuardDurable(payload)
+        assertTrue(okStorage.directorySyncSupported)
+        assertEquals(listOf("open", "isDirectory", "fsync", "close"), okEvents)
+
+        // 2. Non-directory fd fails closed before fsync and still closes fd.
+        val (notDirOps, notDirEvents, _) = fakeOps(isDir = false)
+        val notDirStorage = AndroidGuardStorage(guardDir, notDirOps)
+        assertThrows(IOException::class.java) { notDirStorage.writeGuardDurable(payload) }
+        assertEquals(listOf("open", "isDirectory", "close"), notDirEvents)
+
+        // 3. Real fsync failure (EIO) propagates as IOException and closes fd in finally.
+        val (ioOps, ioEvents, _) = fakeOps(fsyncError = ErrnoException("fsync", OsConstants.EIO))
+        val ioStorage = AndroidGuardStorage(guardDir, ioOps)
+        assertThrows(IOException::class.java) { ioStorage.writeGuardDurable(payload) }
+        assertEquals(listOf("open", "isDirectory", "fsync", "close"), ioEvents)
+
+        // 4. Unsupported fsync errno (EINVAL) records weaker durability and closes fd in finally.
+        val (unsupOps, unsupEvents, _) = fakeOps(fsyncError = ErrnoException("fsync", OsConstants.EINVAL))
+        val unsupStorage = AndroidGuardStorage(guardDir, unsupOps)
+        unsupStorage.writeGuardDurable(payload)
+        assertFalse(unsupStorage.directorySyncSupported)
+        assertEquals(listOf("open", "isDirectory", "fsync", "close"), unsupEvents)
+
+        // 5. Open failure (EINVAL) is NOT swallowed as unsupported dir sync.
+        val (openFailOps, openFailEvents, _) = fakeOps(openError = ErrnoException("open", OsConstants.EINVAL))
+        val openFailStorage = AndroidGuardStorage(guardDir, openFailOps)
+        assertThrows(IOException::class.java) { openFailStorage.writeGuardDurable(payload) }
+        assertEquals(listOf("open"), openFailEvents)
+
+        // 6. Real fsync failure during writeGuardDurable quarantines the coordinator.
+        val (coordFailOps, _, _) = fakeOps(fsyncError = ErrnoException("fsync", OsConstants.EIO))
+        val coordGuard = AndroidGuardStorage(File(tempDir, "dirsync-coord").apply { mkdirs() }, coordFailOps)
+        val coord = newCoordinator(guard = coordGuard)
+        assertThrows(StorageQuarantinedException::class.java) {
+            coord.mutate(
+                changesBuilder = { mapOf(ProtectedStorageCoordinator.KEY_PROFILE to """{"displayName":"Ali"}""") },
+                allowInitFreeIfEligible = true,
+                allowEmptyFreshInit = true
+            )
+        }
+        assertTrue(coord.isQuarantined)
     }
 }
