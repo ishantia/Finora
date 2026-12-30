@@ -98,7 +98,7 @@ class CommitGuardAndCoordinatorTest {
     }
 
     private fun newCoordinator(
-        guard: FakeGuardStorage = FakeGuardStorage(),
+        guard: GuardStorage = FakeGuardStorage(),
         backingXml: File = File(tempDir, "$prefsName.xml"),
         backupXml: File = File(tempDir, "$prefsName.xml.bak"),
         commitEditor: (android.content.SharedPreferences.Editor) -> Boolean = { it.commit() },
