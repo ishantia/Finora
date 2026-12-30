@@ -14,6 +14,7 @@ import com.example.entitlement.EntitlementStore
 import com.example.entitlement.MonthlyQuota
 import com.example.entitlement.TRIAL_DURATION_MILLIS
 import com.example.entitlement.TrialActivationResult
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -131,8 +132,15 @@ class CommitGuardAndCoordinatorTest {
         )
         val encoded = record.encodeEnvelope()
         assertEquals(record, CommitGuardRecord.decodeEnvelope(encoded))
+        val envelopeJson = JSONObject(encoded)
+        val originalPayload = envelopeJson.getString("payload")
+        val tamperedPayload = JSONObject(originalPayload).apply {
+            put("initializing", false)
+        }.toString()
+        assertNotEquals(originalPayload, tamperedPayload)
+        val tamperedEnvelope = envelopeJson.put("payload", tamperedPayload).toString()
         assertThrows(IllegalArgumentException::class.java) {
-            CommitGuardRecord.decodeEnvelope(encoded.replace(""""initializing":true""", """"initializing":false"""))
+            CommitGuardRecord.decodeEnvelope(tamperedEnvelope)
         }
         assertThrows(IllegalArgumentException::class.java) {
             CommitGuardRecord.decodeEnvelope("{}")
@@ -570,6 +578,12 @@ class CommitGuardAndCoordinatorTest {
             val events = mutableListOf<String>()
             val fd = FileDescriptor()
             val ops = object : DirectorySyncOps {
+                override fun rename(oldPath: String, newPath: String) {
+                    if (!File(oldPath).renameTo(File(newPath))) {
+                        throw IOException("Host rename failed: $oldPath -> $newPath")
+                    }
+                }
+
                 override fun openReadOnly(path: String): FileDescriptor {
                     events += "open"
                     if (openError != null) throw openError
@@ -597,6 +611,8 @@ class CommitGuardAndCoordinatorTest {
         val (okOps, okEvents, _) = fakeOps()
         val okStorage = AndroidGuardStorage(guardDir, okOps)
         okStorage.writeGuardDurable(payload)
+        assertTrue(okStorage.hasGuard())
+        assertFalse(okStorage.hasTempArtifact())
         assertTrue(okStorage.directorySyncSupported)
         assertEquals(listOf("open", "isDirectory", "fsync", "close"), okEvents)
 

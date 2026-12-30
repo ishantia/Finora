@@ -215,6 +215,7 @@ internal interface GuardStorage {
 }
 
 internal interface DirectorySyncOps {
+    fun rename(oldPath: String, newPath: String)
     fun openReadOnly(path: String): FileDescriptor
     fun isDirectory(fd: FileDescriptor): Boolean
     fun fsync(fd: FileDescriptor)
@@ -222,6 +223,10 @@ internal interface DirectorySyncOps {
 }
 
 internal object PlatformDirectorySyncOps : DirectorySyncOps {
+    override fun rename(oldPath: String, newPath: String) {
+        Os.rename(oldPath, newPath)
+    }
+
     override fun openReadOnly(path: String): FileDescriptor =
         Os.open(path, OsConstants.O_RDONLY, 0)
 
@@ -265,7 +270,7 @@ internal class AndroidGuardStorage(
             out.fd.sync()
         }
         try {
-            Os.rename(tempFile.absolutePath, guardFile.absolutePath)
+            dirSyncOps.rename(tempFile.absolutePath, guardFile.absolutePath)
         } catch (e: ErrnoException) {
             throw IOException("Atomic guard rename failed: ${e.errno}", e)
         }
