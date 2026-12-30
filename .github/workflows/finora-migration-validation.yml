@@ -1,0 +1,187 @@
+name: Finora 1.8.0 Migration Validation (Phase A+B)
+
+on:
+  push:
+    branches:
+      - "feat/finora-1.8.0-migration"
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - ".github/workflows/finora-migration-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: finora-migration-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-phase-ab:
+    name: Validate Phase A+B (Compile, Unit Tests & Static Checks)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository (read-only)
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Prepare log directory
+        run: mkdir -p ci-logs
+
+      - name: Static production isolation check (Phase A+B scope)
+        run: |
+          {
+            echo "=== Phase A+B Production Isolation Check ==="
+            TARGETS=(
+              "app/src/main/java/com/example/entitlement"
+              "app/src/main/java/com/example/data/CommitGuard.kt"
+              "app/src/main/java/com/example/data/ProtectedStorageCoordinator.kt"
+              "app/src/main/java/com/example/data/RepositoryQuota.kt"
+              "app/src/main/java/com/example/data/LocalGuestFinanceRepository.kt"
+              "app/src/main/java/com/example/update/AppUpdateManager.kt"
+            )
+            PATTERN='BetaOwnerAccess|betaOwnerGrant|ownerGrant|IabHelper|ir\.mservices\.market|ir\.ishantia\.finora\.beta'
+            MATCHES=$(grep -rnE "$PATTERN" "${TARGETS[@]}" || true)
+            if [ -n "$MATCHES" ]; then
+              echo "::error::Forbidden beta/billing reference detected in Phase A+B files:"
+              echo "$MATCHES"
+              exit 1
+            fi
+            echo "OK: No forbidden beta-owner or billing SDK references found in Phase A+B scope."
+          } 2>&1 | tee ci-logs/isolation-check.log
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Accept Android SDK licenses
+        run: |
+          SDK_MANAGER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDK_MANAGER" ]; then
+            yes | "$SDK_MANAGER" --licenses > /dev/null 2>&1 || true
+          fi
+
+      - name: Create secret-free google-services fallback if absent
+        run: |
+          if [ ! -f app/google-services.json ]; then
+            echo "::notice::app/google-services.json is absent; creating empty secret-free fallback for default_web_client_id resource resolution."
+            cat > app/src/main/res/values/ci_google_services_fallback.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="default_web_client_id" translatable="false"></string>
+          </resources>
+          EOF
+          fi
+
+      - name: Configure Gradle caching (uses repository wrapper)
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Verify Gradle wrapper metadata
+        run: |
+          cat gradle/wrapper/gradle-wrapper.properties | tee ci-logs/gradle-wrapper.log
+          ls -la gradlew gradle/wrapper/gradle-wrapper.jar | tee -a ci-logs/gradle-wrapper.log
+
+      - name: Compile debug Kotlin (:app:compileDebugKotlin)
+        id: compile_kotlin
+        run: |
+          set -o pipefail
+          ./gradlew :app:compileDebugKotlin --no-daemon --stacktrace --console=plain 2>&1 | tee ci-logs/compileDebugKotlin.log
+
+      - name: Run JVM & Robolectric unit tests (:app:testDebugUnitTest)
+        id: unit_tests
+        if: always() && steps.compile_kotlin.outcome == 'success'
+        run: |
+          set -o pipefail
+          ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace --console=plain 2>&1 | tee ci-logs/testDebugUnitTest.log
+
+      - name: Run advisory Android Lint (:app:lintDebug)
+        id: lint_debug
+        if: always() && steps.compile_kotlin.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          ./gradlew :app:lintDebug --no-daemon --stacktrace --console=plain 2>&1 | tee ci-logs/lintDebug.log
+
+      - name: Publish readable test summary
+        if: always()
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import glob, os, xml.etree.ElementTree as ET
+
+          print("## Finora 1.8.0 Phase A+B Validation Summary")
+          print("")
+          print(f"- **Branch:** `{os.environ.get('GITHUB_REF_NAME', '')}`")
+          print(f"- **Commit:** `{os.environ.get('GITHUB_SHA', '')}`")
+          print("")
+
+          xml_files = sorted(glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml"))
+          if not xml_files:
+              print("No JUnit XML test results found in `app/build/test-results/testDebugUnitTest/`.")
+          else:
+              total_tests = total_fail = total_err = total_skip = 0
+              rows = []
+              failures = []
+              for path in xml_files:
+                  root = ET.parse(path).getroot()
+                  suite_name = root.attrib.get("name", os.path.basename(path))
+                  tests = int(root.attrib.get("tests", "0"))
+                  fails = int(root.attrib.get("failures", "0"))
+                  errs = int(root.attrib.get("errors", "0"))
+                  skips = int(root.attrib.get("skipped", "0"))
+                  total_tests += tests
+                  total_fail += fails
+                  total_err += errs
+                  total_skip += skips
+                  status = "PASS" if (fails == 0 and errs == 0) else "FAIL"
+                  rows.append((status, suite_name, tests, fails, errs, skips))
+                  for tc in root.findall("testcase"):
+                      for tag in ("failure", "error"):
+                          node = tc.find(tag)
+                          if node is not None:
+                              msg = (node.attrib.get("message") or "").strip()
+                              body = (node.text or "").strip().splitlines()[:6]
+                              failures.append((suite_name, tc.attrib.get("name", ""), tag, msg, body))
+
+              print(f"**Totals:** {total_tests} tests | {total_tests - total_fail - total_err - total_skip} passed | {total_fail} failed | {total_err} errors | {total_skip} skipped")
+              print("")
+              print("| Status | Test Suite | Tests | Failures | Errors | Skipped |")
+              print("|---|---|---:|---:|---:|---:|")
+              for status, suite_name, tests, fails, errs, skips in rows:
+                  print(f"| {status} | `{suite_name}` | {tests} | {fails} | {errs} | {skips} |")
+
+              if failures:
+                  print("")
+                  print("### Failed / Errored Test Cases")
+                  for suite_name, tc_name, tag, msg, body in failures:
+                      print(f"- **`{suite_name}.{tc_name}`** ({tag}): {msg}")
+                      if body:
+                          print("  ```text")
+                          for line in body:
+                              print(f"  {line}")
+                          print("  ```")
+          PY
+
+      - name: Upload non-release validation reports & logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: finora-phase-ab-validation-${{ github.run_id }}
+          path: |
+            ci-logs/
+            app/build/test-results/testDebugUnitTest/
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/reports/lint-results-debug.html
+            app/build/reports/lint-results-debug.xml
+          retention-days: 14
+          if-no-files-found: warn

@@ -1,4 +1,4 @@
-name: Build & Release Finora APKs (Release)
+name: Verify, Build & Release Finora APKs
 
 on:
   push:
@@ -12,14 +12,101 @@ on:
       - "gradle.properties"
       - ".github/workflows/build-apk.yml"
   workflow_dispatch:
+    inputs:
+      build_signed_apk:
+        description: "Build signed release APKs without publishing (main branch only)"
+        type: boolean
+        required: false
+        default: false
+      publish_release:
+        description: "Publish signed APKs to GitHub Release (main branch only)"
+        type: boolean
+        required: false
+        default: false
+      send_telegram:
+        description: "Send Telegram build progress and APK notifications (main branch only)"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build-and-release:
-    name: Build Signed Release APKs
+  verify:
+    name: Verify (Unit Tests & Debug Build)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Accept Android SDK licenses
+        run: |
+          SDK_MANAGER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDK_MANAGER" ]; then
+            yes | "$SDK_MANAGER" --licenses > /dev/null 2>&1 || true
+          fi
+
+      - name: Generate ephemeral debug keystore
+        if: github.ref == 'refs/heads/main'
+        run: |
+          keytool -genkeypair -v \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Create google-services fallback for secret-free verification
+        run: |
+          if [ ! -f app/google-services.json ]; then
+            echo "::notice::app/google-services.json not present in verification job; creating empty fallback for compilation and tests."
+            cat > app/src/main/res/values/ci_google_services_fallback.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="default_web_client_id" translatable="false"></string>
+          </resources>
+          EOF
+          fi
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: 9.3.1
+
+      - name: Run JVM & Robolectric unit tests
+        run: gradle :app:testDebugUnitTest --no-daemon
+
+      - name: Compile debug APK (no release signing secrets)
+        if: github.ref == 'refs/heads/main'
+        run: gradle :app:assembleDebug --no-daemon
+
+  build-signed-release:
+    name: Build Signed Release APKs
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.build_signed_apk == true || inputs.publish_release == true || inputs.send_telegram == true)
+    runs-on: ubuntu-latest
+    environment: production-release
+    permissions:
+      contents: read
+    outputs:
+      version_name: ${{ steps.pkg.outputs.version_name }}
+      version_code: ${{ steps.pkg.outputs.version_code }}
+      tag_name: ${{ steps.pkg.outputs.tag_name }}
 
     steps:
       - name: Checkout repository
@@ -27,6 +114,7 @@ jobs:
 
       - name: Notify Telegram that a new build started
         id: telegram_build_start
+        if: github.event_name == 'workflow_dispatch' && inputs.send_telegram == true
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -114,98 +202,29 @@ jobs:
         with:
           gradle-version: 9.3.1
 
-      - name: Run JVM & Robolectric unit tests
-        run: gradle :app:testDebugUnitTest --no-daemon
-
       - name: Build Signed Release ABI-Split & Universal APKs
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle :app:assembleRelease -PenableAbiSplits=true --no-daemon --console=plain
+
+      - name: Update Telegram build progress (APKs built)
+        if: github.event_name == 'workflow_dispatch' && inputs.send_telegram == true && steps.telegram_build_start.outputs.enabled == 'true'
+        env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          TELEGRAM_PROGRESS_ENABLED: ${{ steps.telegram_build_start.outputs.enabled }}
           TELEGRAM_MESSAGE_ID: ${{ steps.telegram_build_start.outputs.message_id }}
         run: |
-          BUILD_COMMAND=(gradle :app:assembleRelease -PenableAbiSplits=true --no-daemon --console=plain)
-
-          if [ "$TELEGRAM_PROGRESS_ENABLED" != "true" ]; then
-            "${BUILD_COMMAND[@]}"
-            exit 0
-          fi
-
-          TASK_LIST="$RUNNER_TEMP/finora-gradle-dry-run.log"
-          gradle :app:assembleRelease -PenableAbiSplits=true --dry-run --no-daemon --console=plain > "$TASK_LIST" 2>&1
-          TOTAL_TASKS=$(awk '
-            /(^|[[:space:]])Task[[:space:]]+:[^[:space:]]+/ { count++; next }
-            /^[[:space:]]*:[^[:space:]]+[[:space:]]+(SKIPPED|UP-TO-DATE|NO-SOURCE|FROM-CACHE)([[:space:]]|$)/ { count++ }
-            END { print count+0 }
-          ' "$TASK_LIST")
-          if [ "$TOTAL_TASKS" -lt 1 ]; then
-            echo "::warning::Could not parse Gradle's dry-run task list; the build will continue without intermediate percentage updates."
-          else
-            echo "Gradle progress will be calculated from $TOTAL_TASKS scheduled tasks."
-          fi
-
-          update_telegram_progress() {
-            local percent="$1"
-            local bar
-            local message
-            echo "$percent" > "$RUNNER_TEMP/finora-build-progress"
-            bar=$(python3 - "$percent" <<'PY'
-          import sys
-          percent = max(0, min(100, int(sys.argv[1])))
-          filled = percent // 10
-          print("🟩" * filled + "⬜" * (10 - filled))
-          PY
-          )
-            message=$(printf '🚀 بیلد جدید فینورا شروع شد\nکامیت: %s\n%s %s%%' "${GITHUB_SHA:0:7}" "$bar" "$percent")
-            curl -sS \
-              --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
-              --data-urlencode "message_id=${TELEGRAM_MESSAGE_ID}" \
-              --data-urlencode "text=${message}" \
-              "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/editMessageText" > /dev/null || \
-              echo "::warning::Could not update Telegram build progress to ${percent}%."
-          }
-
-          if [ "$TOTAL_TASKS" -lt 1 ]; then
-            set +e
-            "${BUILD_COMMAND[@]}" 2>&1 | tee "$RUNNER_TEMP/finora-gradle-build.log"
-            GRADLE_STATUS=${PIPESTATUS[0]}
-            set -e
-            if [ "$GRADLE_STATUS" -ne 0 ]; then
-              exit "$GRADLE_STATUS"
-            fi
-            update_telegram_progress 100
-            exit 0
-          fi
-
-          LAST_PROGRESS=0
-          COMPLETED_TASKS=0
-          set +e
-          "${BUILD_COMMAND[@]}" 2>&1 | tee "$RUNNER_TEMP/finora-gradle-build.log" | while IFS= read -r line; do
-            printf '%s\n' "$line"
-            if [[ "$line" == "> Task "* ]] || [[ "$line" =~ ^:[^[:space:]]+[[:space:]]+(SKIPPED|UP-TO-DATE|NO-SOURCE|FROM-CACHE)$ ]]; then
-              COMPLETED_TASKS=$((COMPLETED_TASKS + 1))
-              PERCENT=$((COMPLETED_TASKS * 100 / TOTAL_TASKS))
-              PERCENT=$((PERCENT > 100 ? 100 : PERCENT))
-              MILESTONE=$((PERCENT / 10 * 10))
-              if [ "$MILESTONE" -gt "$LAST_PROGRESS" ]; then
-                LAST_PROGRESS="$MILESTONE"
-                update_telegram_progress "$MILESTONE"
-              fi
-            fi
-          done
-          GRADLE_STATUS=${PIPESTATUS[0]}
-          set -e
-
-          if [ "$GRADLE_STATUS" -ne 0 ]; then
-            exit "$GRADLE_STATUS"
-          fi
-          CURRENT_PROGRESS=$(cat "$RUNNER_TEMP/finora-build-progress" 2>/dev/null || echo 0)
-          if [ "$CURRENT_PROGRESS" -lt 100 ]; then
-            update_telegram_progress 100
-          fi
+          echo "80" > "$RUNNER_TEMP/finora-build-progress"
+          BAR="🟩🟩🟩🟩🟩🟩🟩🟩⬜⬜"
+          MESSAGE=$(printf '🚀 بیلد جدید فینورا در حال بررسی\nکامیت: %s\n%s 80%%' "${GITHUB_SHA:0:7}" "$BAR")
+          curl -sS \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "message_id=${TELEGRAM_MESSAGE_ID}" \
+            --data-urlencode "text=${MESSAGE}" \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/editMessageText" > /dev/null || \
+            echo "::warning::Could not update Telegram build progress to 80%."
 
       - name: Package versioned Release APKs
         id: pkg
@@ -307,12 +326,82 @@ jobs:
                   print(f"Verified ELF 16KB & ABIs for {apk}: {sorted(abis)} ({len(sos)} .so files)")
           PY
 
+      - name: Upload Myket Recommended Universal APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: Finora-v${{ steps.pkg.outputs.version_name }}-myket-universal-apk
+          path: release-apks/Finora-v${{ steps.pkg.outputs.version_name }}-universal.apk
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload All Release APK artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: Finora-v${{ steps.pkg.outputs.version_name }}-release-apks
+          path: release-apks/*.apk
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Finalize Telegram build progress message
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.send_telegram == true && steps.telegram_build_start.outputs.enabled == 'true'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_MESSAGE_ID: ${{ steps.telegram_build_start.outputs.message_id }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          CURRENT_PROGRESS=$(cat "$RUNNER_TEMP/finora-build-progress" 2>/dev/null || echo 0)
+          CURRENT_PROGRESS=${CURRENT_PROGRESS:-0}
+          if [ "$JOB_STATUS" = "success" ]; then
+            STATUS_TEXT="✅ بیلد و بررسی فینورا با موفقیت انجام شد"
+            CURRENT_PROGRESS=100
+          elif [ "$JOB_STATUS" = "cancelled" ]; then
+            STATUS_TEXT="⏹ اجرای بیلد فینورا لغو شد"
+          else
+            STATUS_TEXT="❌ بیلد یا بررسی فینورا با خطا متوقف شد"
+          fi
+
+          BAR=$(python3 - "$CURRENT_PROGRESS" <<'PY'
+          import sys
+          percent = max(0, min(100, int(sys.argv[1])))
+          filled = percent // 10
+          print("🟩" * filled + "⬜" * (10 - filled))
+          PY
+          )
+          MESSAGE=$(printf '🚀 بیلد جدید فینورا\n%s\n%s %s%%' "$STATUS_TEXT" "$BAR" "$CURRENT_PROGRESS")
+          curl -sS \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "message_id=${TELEGRAM_MESSAGE_ID}" \
+            --data-urlencode "text=${MESSAGE}" \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/editMessageText" > /dev/null || \
+            echo "::warning::Could not finalize the Telegram build progress message."
+
+  publish-release:
+    name: Publish GitHub Release
+    needs:
+      - verify
+      - build-signed-release
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release == true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Download verified Release APK artifacts
+        uses: actions/download-artifact@v7
+        with:
+          name: Finora-v${{ needs.build-signed-release.outputs.version_name }}-release-apks
+          path: release-apks
+
       - name: Upload Release APKs to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG_NAME: ${{ steps.pkg.outputs.tag_name }}
-          VERSION_NAME: ${{ steps.pkg.outputs.version_name }}
-          VERSION_CODE: ${{ steps.pkg.outputs.version_code }}
+          TAG_NAME: ${{ needs.build-signed-release.outputs.tag_name }}
+          VERSION_NAME: ${{ needs.build-signed-release.outputs.version_name }}
+          VERSION_CODE: ${{ needs.build-signed-release.outputs.version_code }}
         run: |
           python3 - <<'PY' > release-notes-body.md
           import json, os, sys
@@ -383,29 +472,37 @@ jobs:
               --target "$GITHUB_SHA"
           fi
 
-      - name: Upload Myket Recommended Universal APK artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: Finora-v${{ steps.pkg.outputs.version_name }}-myket-universal-apk
-          path: release-apks/Finora-v${{ steps.pkg.outputs.version_name }}-universal.apk
-          retention-days: 30
-          if-no-files-found: error
+  notify-telegram-release:
+    name: Send Release APK to Telegram
+    needs:
+      - verify
+      - build-signed-release
+      - publish-release
+    if: always() && needs.verify.result == 'success' && needs.build-signed-release.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.send_telegram == true && ((inputs.publish_release == true && needs.publish-release.result == 'success') || (inputs.publish_release == false && needs.publish-release.result == 'skipped'))
+    runs-on: ubuntu-latest
+    environment: production-release
+    permissions:
+      contents: read
 
-      - name: Upload All Release APK artifacts
-        uses: actions/upload-artifact@v7
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Download verified Release APK artifacts
+        uses: actions/download-artifact@v7
         with:
-          name: Finora-v${{ steps.pkg.outputs.version_name }}-release-apks
-          path: release-apks/*.apk
-          retention-days: 30
-          if-no-files-found: error
+          name: Finora-v${{ needs.build-signed-release.outputs.version_name }}-release-apks
+          path: release-apks
 
       - name: Send Release APK to Telegram
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          VERSION_NAME: ${{ steps.pkg.outputs.version_name }}
-          VERSION_CODE: ${{ steps.pkg.outputs.version_code }}
-          TAG_NAME: ${{ steps.pkg.outputs.tag_name }}
+          VERSION_NAME: ${{ needs.build-signed-release.outputs.version_name }}
+          VERSION_CODE: ${{ needs.build-signed-release.outputs.version_code }}
+          TAG_NAME: ${{ needs.build-signed-release.outputs.tag_name }}
+          PUBLISH_RELEASE: ${{ inputs.publish_release }}
+          PUBLISH_RELEASE_RESULT: ${{ needs.publish-release.result }}
         run: |
           if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
             echo "::warning::TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID secret is not set. Skipping Telegram upload."
@@ -421,13 +518,20 @@ jobs:
             exit 1
           fi
 
-          RELEASE_URL="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG_NAME}"
-          CAPTION=$(VERSION_NAME="$VERSION_NAME" VERSION_CODE="$VERSION_CODE" RELEASE_URL="$RELEASE_URL" python3 - <<'PY'
+          RELEASE_URL=""
+          if [ "$PUBLISH_RELEASE" = "true" ] && [ "$PUBLISH_RELEASE_RESULT" = "success" ]; then
+            RELEASE_URL="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG_NAME}"
+          fi
+          CAPTION=$(VERSION_NAME="$VERSION_NAME" VERSION_CODE="$VERSION_CODE" RELEASE_URL="$RELEASE_URL" PUBLISH_RELEASE="$PUBLISH_RELEASE" PUBLISH_RELEASE_RESULT="$PUBLISH_RELEASE_RESULT" python3 - <<'PY'
           import json, os
 
           version = os.environ.get("VERSION_NAME", "").strip()
           version_code = os.environ.get("VERSION_CODE", "").strip()
           release_url = os.environ.get("RELEASE_URL", "").strip()
+          is_published_release = (
+              os.environ.get("PUBLISH_RELEASE", "false").strip().lower() == "true"
+              and os.environ.get("PUBLISH_RELEASE_RESULT", "").strip().lower() == "success"
+          )
           catalog_path = "app/src/main/assets/release-notes.json"
 
           entry = None
@@ -439,8 +543,13 @@ jobs:
                       entry = item
                       break
 
+          if is_published_release:
+              header = f"🚀 نسخه جدید فینورا v{version} (بیلد {version_code})"
+          else:
+              header = f"🧪 بیلد آزمایشی / بررسی فینورا v{version} (بیلد {version_code})"
+
           parts = [
-              f"🚀 نسخه جدید فینورا v{version} (بیلد {version_code})",
+              header,
               "📦 پکیج: ir.ishantia.finora",
           ]
           if entry:
@@ -454,7 +563,10 @@ jobs:
                       bullets.append(f"• {t}")
               if bullets:
                   parts.append("\n".join(bullets))
-          parts.append(f"📥 دانلود نسخه مناسب پردازنده: {release_url}")
+          if is_published_release and release_url:
+              parts.append(f"📥 دانلود نسخه مناسب پردازنده: {release_url}")
+          else:
+              parts.append("ℹ️ بیلد آزمایشی — بدون انتشار در GitHub Release")
           caption = "\n".join(parts)
           print(caption[:980])
           PY
@@ -471,37 +583,3 @@ jobs:
             exit 1
           fi
           echo "Release APK sent to Telegram successfully: $APK_OUT"
-
-      - name: Finalize Telegram build progress message
-        if: always() && steps.telegram_build_start.outputs.enabled == 'true'
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          TELEGRAM_MESSAGE_ID: ${{ steps.telegram_build_start.outputs.message_id }}
-          JOB_STATUS: ${{ job.status }}
-        run: |
-          CURRENT_PROGRESS=$(cat "$RUNNER_TEMP/finora-build-progress" 2>/dev/null || echo 0)
-          CURRENT_PROGRESS=${CURRENT_PROGRESS:-0}
-          if [ "$JOB_STATUS" = "success" ]; then
-            STATUS_TEXT="✅ بیلد و انتشار فینورا با موفقیت انجام شد"
-            CURRENT_PROGRESS=100
-          elif [ "$JOB_STATUS" = "cancelled" ]; then
-            STATUS_TEXT="⏹ اجرای بیلد فینورا لغو شد"
-          else
-            STATUS_TEXT="❌ بیلد یا انتشار فینورا با خطا متوقف شد"
-          fi
-
-          BAR=$(python3 - "$CURRENT_PROGRESS" <<'PY'
-          import sys
-          percent = max(0, min(100, int(sys.argv[1])))
-          filled = percent // 10
-          print("🟩" * filled + "⬜" * (10 - filled))
-          PY
-          )
-          MESSAGE=$(printf '🚀 بیلد جدید فینورا\n%s\n%s %s%%' "$STATUS_TEXT" "$BAR" "$CURRENT_PROGRESS")
-          curl -sS \
-            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
-            --data-urlencode "message_id=${TELEGRAM_MESSAGE_ID}" \
-            --data-urlencode "text=${MESSAGE}" \
-            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/editMessageText" > /dev/null || \
-            echo "::warning::Could not finalize the Telegram build progress message."

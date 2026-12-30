@@ -105,7 +105,11 @@ object AppUpdateManager {
         if (hasFirebaseUser) return true
         return PRIOR_INSTALL_PREF_NAMES.any { name ->
             runCatching {
-                appCtx.getSharedPreferences(name, Context.MODE_PRIVATE).all.isNotEmpty()
+                if (name == com.example.data.ProtectedStorageCoordinator.PREFS_NAME) {
+                    com.example.data.ProtectedStorageCoordinator.hasStoredData(appCtx)
+                } else {
+                    appCtx.getSharedPreferences(name, Context.MODE_PRIVATE).all.isNotEmpty()
+                }
             }.getOrDefault(false)
         }
     }
