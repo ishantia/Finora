@@ -317,20 +317,22 @@ class ForegroundActivationCoordinatorTest {
     @Test
     fun uncertainEvidencePreservesPriorInstallAndBlocksFreshBaselineWrite() {
         val updatePrefs = context.getSharedPreferences("finora_update_prefs", Context.MODE_PRIVATE)
-        val ledgerPrefs = context.getSharedPreferences(ProtectedStorageCoordinator.PREFS_NAME, Context.MODE_PRIVATE)
         val appPrefs = AppPreferences(context)
 
         // 1. Legacy financial data + incomplete snapshot + no last_seen_version_code:
-        //    must preserve hadPriorInstall=true AND must NOT write last_seen_version_code when uncertain.
-        ledgerPrefs.edit()
-            .putString(ProtectedStorageCoordinator.KEY_TRANSACTIONS, """[{"id":"old_1"}]""")
-            .commit()
-        updatePrefs.edit()
-            .clear()
-            .putInt("prior_install_captured_for_version_code", 13)
-            .putBoolean("prior_install_captured_flag", true)
-            .commit()
-        val legacyUncertain = AppUpdateManager.capturePriorInstallEvidence(context, 13, "1.8.0")
+        //    use capturePriorInstallEvidenceInternal so this test does NOT initialize the
+        //    process-global ProtectedStorageCoordinator singleton with non-empty Robolectric prefs.
+        //    Must preserve hadPriorInstall=true AND must NOT write last_seen_version_code when uncertain.
+        val legacyStore = FakeInstallEvidenceStore(
+            snapshotRead = AppUpdateManager.SnapshotReadResult.Incomplete("Missing required install snapshot key(s)"),
+            lastSeenCode = -1
+        )
+        val legacyUncertain = AppUpdateManager.capturePriorInstallEvidenceInternal(
+            store = legacyStore,
+            priorDataProvider = { true },
+            currentVersionCode = 13,
+            currentVersionName = "1.8.0"
+        )
         assertTrue(legacyUncertain.hadPriorInstall)
         assertTrue(legacyUncertain.isUncertain)
         assertFalse(legacyUncertain.isUpgrade)
@@ -348,9 +350,13 @@ class ForegroundActivationCoordinatorTest {
         assertFalse(updatePrefs.contains("last_seen_version_code"))
 
         // 2. Existing onboarding preferences + incomplete snapshot preserves hadPriorInstall=true.
-        ledgerPrefs.edit().clear().commit()
         appPrefs.setUserDisplayName("Mina")
-        val onboardUncertain = AppUpdateManager.capturePriorInstallEvidence(context, 13, "1.8.0")
+        val onboardUncertain = AppUpdateManager.capturePriorInstallEvidenceInternal(
+            store = legacyStore,
+            priorDataProvider = { appPrefs.hasStoredPreferences() },
+            currentVersionCode = 13,
+            currentVersionName = "1.8.0"
+        )
         assertTrue(onboardUncertain.hadPriorInstall)
         assertTrue(onboardUncertain.isUncertain)
         assertFalse(updatePrefs.contains("last_seen_version_code"))
@@ -401,14 +407,26 @@ class ForegroundActivationCoordinatorTest {
         assertEquals(13, updatePrefs.getInt("last_seen_version_code", -1))
 
         // 5. Same-version 13 -> 13 and downgrade 14 -> 13 leave last_seen_version_code unchanged.
-        val same = AppUpdateManager.capturePriorInstallEvidence(context, 13, "1.8.0")
+        val sameStore = FakeInstallEvidenceStore(lastSeenCode = 13)
+        val same = AppUpdateManager.capturePriorInstallEvidenceInternal(
+            store = sameStore,
+            priorDataProvider = { true },
+            currentVersionCode = 13,
+            currentVersionName = "1.8.0"
+        )
         assertFalse(same.isUpgrade)
         assertFalse(same.isFreshInstall)
         assertTrue(same.hadPriorInstall)
         assertEquals(13, updatePrefs.getInt("last_seen_version_code", -1))
 
         updatePrefs.edit().clear().putInt("last_seen_version_code", 14).commit()
-        val down = AppUpdateManager.capturePriorInstallEvidence(context, 13, "1.8.0")
+        val downStore = FakeInstallEvidenceStore(lastSeenCode = 14)
+        val down = AppUpdateManager.capturePriorInstallEvidenceInternal(
+            store = downStore,
+            priorDataProvider = { true },
+            currentVersionCode = 13,
+            currentVersionName = "1.8.0"
+        )
         assertFalse(down.isUpgrade)
         assertEquals(14, down.previousVersionCode)
         assertEquals(14, updatePrefs.getInt("last_seen_version_code", -1))
