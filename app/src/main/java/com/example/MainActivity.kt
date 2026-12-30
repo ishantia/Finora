@@ -77,6 +77,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -94,6 +95,7 @@ import com.example.data.RecurringSchedulesStore
 import com.example.data.SavingsGoal
 import com.example.data.SavingsGoalsStore
 import com.example.data.TransactionReceiptsStore
+import com.example.entitlement.ForegroundActivationCoordinator
 import com.example.model.BudgetAlertItem
 import com.example.model.BudgetAlertSeverity
 import com.example.model.BudgetProgressItem
@@ -146,6 +148,7 @@ import com.example.viewmodel.FinanceUiState
 import com.example.viewmodel.FinanceViewModel
 import com.example.widget.FinoraSummaryWidgetProvider
 import com.example.worker.FinoraAutomationEngine
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 private enum class RootScreenState { ONBOARDING_TUTORIAL, MAIN_APP }
@@ -168,8 +171,16 @@ class MainActivity : ComponentActivity() {
         intent?.getStringExtra(FinoraSummaryWidgetProvider.EXTRA_QUICK_ACTION)?.let { action ->
             pendingWidgetQuickAction.value = action
         }
-        // Capture prior install evidence before any first-run preference writes
-        val hadPriorInstall = AppUpdateManager.hasPriorInstallEvidence(applicationContext)
+        // Capture prior install evidence synchronously before any first-run preference writes.
+        val installEvidence = AppUpdateManager.capturePriorInstallEvidence(applicationContext)
+        // Preserve independently observed prior-install evidence for onboarding even if snapshot
+        // persistence/completeness is uncertain so legacy users are never sent to fresh onboarding.
+        val hadPriorInstall = installEvidence.hadPriorInstall
+        val hasAuthoritativeUpgradeEvidence = installEvidence.hadPriorInstall &&
+            (installEvidence.isUpgrade || !installEvidence.isUncertain)
+        val allowFreshBaselineWrite = !installEvidence.isUncertain
+        val activationCoordinator = ForegroundActivationCoordinator.getInstance(applicationContext)
+        activationCoordinator.captureInstallEvidenceOnce { installEvidence }
         val appPreferences = AppPreferences(applicationContext)
         setContent {
             var customization by remember { mutableStateOf(appPreferences.load()) }
@@ -179,13 +190,30 @@ class MainActivity : ComponentActivity() {
 
             val lifecycleOwner = LocalLifecycleOwner.current
             DisposableEffect(lifecycleOwner, lockState.isEnabled) {
+                var resumeJob: Job? = null
                 val observer = LifecycleEventObserver { _, event ->
-                    if (event == Lifecycle.Event.ON_STOP && lockState.isEnabled) {
-                        isAppUnlocked = false
+                    when (event) {
+                        Lifecycle.Event.ON_RESUME -> {
+                            // Run read-only foreground entitlement refresh off the main thread;
+                            // cancelled automatically when lifecycle ends or effect disposes.
+                            resumeJob?.cancel()
+                            resumeJob = lifecycleOwner.lifecycleScope.launch {
+                                activationCoordinator.onForegroundResumedAsync(installEvidence)
+                            }
+                        }
+                        Lifecycle.Event.ON_STOP -> {
+                            resumeJob?.cancel()
+                            resumeJob = null
+                            if (lockState.isEnabled) isAppUnlocked = false
+                        }
+                        else -> Unit
                     }
                 }
                 lifecycleOwner.lifecycle.addObserver(observer)
-                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                onDispose {
+                    resumeJob?.cancel()
+                    lifecycleOwner.lifecycle.removeObserver(observer)
+                }
             }
 
             FinoraTheme(
@@ -203,6 +231,8 @@ class MainActivity : ComponentActivity() {
                         AppRoot(
                             appPreferences = appPreferences,
                             hadPriorInstall = hadPriorInstall,
+                            hasAuthoritativeUpgradeEvidence = hasAuthoritativeUpgradeEvidence,
+                            allowFreshBaselineWrite = allowFreshBaselineWrite,
                             customization = customization,
                             lockState = lockState,
                             pendingWidgetQuickAction = pendingWidgetQuickAction.value,
@@ -273,6 +303,8 @@ class MainActivity : ComponentActivity() {
 private fun AppRoot(
     appPreferences: AppPreferences,
     hadPriorInstall: Boolean,
+    hasAuthoritativeUpgradeEvidence: Boolean,
+    allowFreshBaselineWrite: Boolean,
     customization: AppCustomizationState,
     lockState: AppLockState,
     pendingWidgetQuickAction: String?,
@@ -344,7 +376,8 @@ private fun AppRoot(
                 FinoraMainApp(
                     currentUserId = LocalGuestFinanceRepository.GUEST_UID,
                     userDisplayName = userDisplayName,
-                    hadPriorInstall = hadPriorInstall,
+                    hasAuthoritativeUpgradeEvidence = hasAuthoritativeUpgradeEvidence,
+                    allowFreshBaselineWrite = allowFreshBaselineWrite,
                     customization = customization,
                     lockState = lockState,
                     pendingWidgetQuickAction = pendingWidgetQuickAction,
@@ -372,7 +405,8 @@ private fun AppRoot(
 private fun FinoraMainApp(
     currentUserId: String,
     userDisplayName: String,
-    hadPriorInstall: Boolean,
+    hasAuthoritativeUpgradeEvidence: Boolean,
+    allowFreshBaselineWrite: Boolean,
     customization: AppCustomizationState,
     lockState: AppLockState,
     pendingWidgetQuickAction: String?,
@@ -672,7 +706,8 @@ private fun FinoraMainApp(
         // Automatically show "What's New" once right after updating to a new version
         val postUpdateChangelog = AppUpdateManager.evaluatePostUpdateWhatsNew(
             context = context,
-            hasPriorInstallEvidence = hadPriorInstall
+            hasPriorInstallEvidence = hasAuthoritativeUpgradeEvidence,
+            allowFreshBaselineWrite = allowFreshBaselineWrite
         )
         if (postUpdateChangelog != null) {
             activeWhatsNewChangelog = postUpdateChangelog

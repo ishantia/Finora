@@ -68,6 +68,11 @@ class AppPreferences(context: Context) {
         prefs.edit().putBoolean(KEY_GUEST_SESSION_ACTIVE, active).commit()
     }
 
+    fun hasStoredPreferences(): Boolean = prefs.all.isNotEmpty()
+
+    fun isExplicitOnboardingCompleted(): Boolean =
+        prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
+
     fun isOnboardingCompleted(): Boolean =
         prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false) || isGuestSessionActive()
 

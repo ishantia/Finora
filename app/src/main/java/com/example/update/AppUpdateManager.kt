@@ -46,8 +46,111 @@ object AppUpdateManager {
     private const val KEY_LAST_SEEN_VERSION_CODE = "last_seen_version_code"
     private const val KEY_PENDING_UPDATE_TARGET = "pending_update_target_version"
     private const val KEY_CACHED_REMOTE_CHANGELOG = "cached_remote_changelog_json"
+    private const val KEY_CAPTURED_FOR_VERSION_CODE = "prior_install_captured_for_version_code"
+    private const val KEY_CAPTURED_PRIOR_INSTALL = "prior_install_captured_flag"
+    private const val KEY_CAPTURED_PREV_VERSION_CODE = "prior_install_captured_prev_version_code"
     private const val CHANNEL_ID = "finora_app_updates"
     private const val UPDATE_NOTIFICATION_ID = 94102
+
+    /**
+     * Persistence outcome of capturing [InstallEvidence].
+     * Distinguishes durably saved snapshots from incomplete or failed writes so uncertain
+     * installation history is never silently coerced into a definite fresh install or upgrade.
+     */
+    enum class InstallEvidencePersistenceStatus {
+        PERSISTED,
+        REUSED_PERSISTED,
+        FAILED,
+        INCOMPLETE_SNAPSHOT_RECOVERED,
+        INCOMPLETE_SNAPSHOT_UNCERTAIN
+    }
+
+    /**
+     * Immutable classification of the current launch captured before first-run preference writes.
+     * Never grants or revokes trial eligibility (entitlement remains authoritative in encrypted storage).
+     */
+    data class InstallEvidence(
+        val hadPriorInstall: Boolean,
+        val previousVersionCode: Int,
+        val isUpgrade: Boolean,
+        val isFreshInstall: Boolean,
+        val persistenceStatus: InstallEvidencePersistenceStatus = InstallEvidencePersistenceStatus.PERSISTED,
+        val isUncertain: Boolean = false
+    )
+
+    internal data class PersistedInstallSnapshot(
+        val capturedForVersionCode: Int,
+        val hadPriorInstall: Boolean,
+        val previousVersionCode: Int
+    )
+
+    internal sealed interface SnapshotReadResult {
+        data object Absent : SnapshotReadResult
+        data class Complete(val snapshot: PersistedInstallSnapshot) : SnapshotReadResult
+        data class Incomplete(val reason: String) : SnapshotReadResult
+    }
+
+    internal interface InstallEvidenceStore {
+        fun readSnapshot(): SnapshotReadResult
+        fun readLastSeenVersionCode(): Int
+        fun readPendingUpdateTarget(): String
+        fun persistSnapshot(snapshot: PersistedInstallSnapshot): Boolean
+    }
+
+    private class SharedPrefsInstallEvidenceStore(
+        private val prefs: android.content.SharedPreferences
+    ) : InstallEvidenceStore {
+        override fun readSnapshot(): SnapshotReadResult {
+            val hasFor = prefs.contains(KEY_CAPTURED_FOR_VERSION_CODE)
+            val hasFlag = prefs.contains(KEY_CAPTURED_PRIOR_INSTALL)
+            val hasPrev = prefs.contains(KEY_CAPTURED_PREV_VERSION_CODE)
+            if (!hasFor && !hasFlag && !hasPrev) return SnapshotReadResult.Absent
+            if (!hasFor || !hasFlag || !hasPrev) {
+                return SnapshotReadResult.Incomplete("Missing required install snapshot key(s)")
+            }
+            return try {
+                val capturedFor = prefs.getInt(KEY_CAPTURED_FOR_VERSION_CODE, -1)
+                val hadPrior = prefs.getBoolean(KEY_CAPTURED_PRIOR_INSTALL, false)
+                val prevCode = prefs.getInt(KEY_CAPTURED_PREV_VERSION_CODE, -1)
+                if (capturedFor < 1) {
+                    SnapshotReadResult.Incomplete("Invalid capturedForVersionCode: $capturedFor")
+                } else if (prevCode != -1 && prevCode < 1) {
+                    SnapshotReadResult.Incomplete("Invalid previousVersionCode: $prevCode")
+                } else if (prevCode >= 1 && !hadPrior) {
+                    SnapshotReadResult.Incomplete("Inconsistent snapshot: previousVersionCode=$prevCode with hadPriorInstall=false")
+                } else {
+                    SnapshotReadResult.Complete(
+                        PersistedInstallSnapshot(
+                            capturedForVersionCode = capturedFor,
+                            hadPriorInstall = hadPrior,
+                            previousVersionCode = prevCode
+                        )
+                    )
+                }
+            } catch (e: ClassCastException) {
+                SnapshotReadResult.Incomplete("Malformed snapshot field type: ${e.javaClass.simpleName}")
+            }
+        }
+
+        override fun readLastSeenVersionCode(): Int = try {
+            prefs.getInt(KEY_LAST_SEEN_VERSION_CODE, -1)
+        } catch (_: ClassCastException) {
+            -1
+        }
+
+        override fun readPendingUpdateTarget(): String = try {
+            prefs.getString(KEY_PENDING_UPDATE_TARGET, "")?.trim().orEmpty()
+        } catch (_: ClassCastException) {
+            ""
+        }
+
+        override fun persistSnapshot(snapshot: PersistedInstallSnapshot): Boolean =
+            prefs.edit()
+                .putInt(KEY_CAPTURED_FOR_VERSION_CODE, snapshot.capturedForVersionCode)
+                .putBoolean(KEY_CAPTURED_PRIOR_INSTALL, snapshot.hadPriorInstall)
+                .putInt(KEY_CAPTURED_PREV_VERSION_CODE, snapshot.previousVersionCode)
+                .commit()
+    }
 
     private val PRIOR_INSTALL_PREF_NAMES = listOf(
         "finora_app_preferences",
@@ -95,6 +198,130 @@ object AppUpdateManager {
     }
 
     /**
+     * Captures prior-install evidence for [currentVersionCode] before any first-run preference
+     * or initialization writes occur, and persists the snapshot for the current versionCode so
+     * Activity recreation and process restarts cannot misclassify a fresh install as an upgrade
+     * after onboarding writes `finora_app_preferences` or `finora_guest_local_store`.
+     */
+    fun capturePriorInstallEvidence(
+        context: Context,
+        currentVersionCode: Int = BuildConfig.VERSION_CODE,
+        currentVersionName: String = BuildConfig.VERSION_NAME
+    ): InstallEvidence {
+        val appCtx = context.applicationContext
+        val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return capturePriorInstallEvidenceInternal(
+            store = SharedPrefsInstallEvidenceStore(prefs),
+            priorDataProvider = { hasPriorInstallEvidence(appCtx) },
+            currentVersionCode = currentVersionCode,
+            currentVersionName = currentVersionName
+        )
+    }
+
+    internal fun capturePriorInstallEvidenceInternal(
+        store: InstallEvidenceStore,
+        priorDataProvider: () -> Boolean,
+        currentVersionCode: Int,
+        currentVersionName: String
+    ): InstallEvidence {
+        val snapshotRead = try {
+            store.readSnapshot()
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to read install evidence snapshot for versionCode=$currentVersionCode (${e.javaClass.simpleName})")
+            SnapshotReadResult.Incomplete("Read exception: ${e.javaClass.simpleName}")
+        }
+
+        var recoveredFromIncomplete = false
+        when (snapshotRead) {
+            is SnapshotReadResult.Complete -> {
+                val snap = snapshotRead.snapshot
+                if (snap.capturedForVersionCode == currentVersionCode) {
+                    val isUpgrade = snap.previousVersionCode in 1 until currentVersionCode ||
+                        (snap.previousVersionCode == -1 && snap.hadPriorInstall)
+                    val isFresh = !isUpgrade && snap.previousVersionCode == -1 && !snap.hadPriorInstall
+                    return InstallEvidence(
+                        hadPriorInstall = snap.hadPriorInstall,
+                        previousVersionCode = snap.previousVersionCode,
+                        isUpgrade = isUpgrade,
+                        isFreshInstall = isFresh,
+                        persistenceStatus = InstallEvidencePersistenceStatus.REUSED_PERSISTED,
+                        isUncertain = false
+                    )
+                }
+            }
+            is SnapshotReadResult.Incomplete -> {
+                Log.w(TAG, "Incomplete install snapshot for versionCode=$currentVersionCode: ${snapshotRead.reason}")
+                recoveredFromIncomplete = true
+            }
+            SnapshotReadResult.Absent -> Unit
+        }
+
+        val lastSeenCode = store.readLastSeenVersionCode()
+        val pendingTarget = store.readPendingUpdateTarget()
+        val normalizedCurrent = ReleaseNotesCatalog.normalizeVersion(currentVersionName)
+        val priorData = priorDataProvider()
+
+        if (recoveredFromIncomplete && lastSeenCode == -1) {
+            // Never fabricate a definite fresh install or definite upgrade from a corrupted/partial snapshot
+            // when no authoritative prior version code exists.
+            return InstallEvidence(
+                hadPriorInstall = priorData,
+                previousVersionCode = -1,
+                isUpgrade = false,
+                isFreshInstall = false,
+                persistenceStatus = InstallEvidencePersistenceStatus.INCOMPLETE_SNAPSHOT_UNCERTAIN,
+                isUncertain = true
+            )
+        }
+
+        val didUpgrade = when {
+            lastSeenCode in 1 until currentVersionCode -> true
+            lastSeenCode == -1 && (priorData || ReleaseNotesCatalog.normalizeVersion(pendingTarget) == normalizedCurrent) -> true
+            else -> false
+        }
+        val hadPriorInstall = didUpgrade || priorData || lastSeenCode > 0
+        val isFreshInstall = !didUpgrade && lastSeenCode == -1 && !priorData
+
+        val toPersist = PersistedInstallSnapshot(
+            capturedForVersionCode = currentVersionCode,
+            hadPriorInstall = hadPriorInstall,
+            previousVersionCode = lastSeenCode
+        )
+        val persisted = try {
+            store.persistSnapshot(toPersist)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to persist install evidence snapshot for versionCode=$currentVersionCode (${e.javaClass.simpleName})")
+            false
+        }
+
+        if (!persisted) {
+            Log.w(TAG, "Install evidence snapshot commit returned false for versionCode=$currentVersionCode")
+            // Do not claim a definite fresh install when persistence failed; keep existing upgrade evidence distinguishable.
+            return InstallEvidence(
+                hadPriorInstall = hadPriorInstall,
+                previousVersionCode = lastSeenCode,
+                isUpgrade = didUpgrade,
+                isFreshInstall = false,
+                persistenceStatus = InstallEvidencePersistenceStatus.FAILED,
+                isUncertain = true
+            )
+        }
+
+        return InstallEvidence(
+            hadPriorInstall = hadPriorInstall,
+            previousVersionCode = lastSeenCode,
+            isUpgrade = didUpgrade,
+            isFreshInstall = isFreshInstall,
+            persistenceStatus = if (recoveredFromIncomplete) {
+                InstallEvidencePersistenceStatus.INCOMPLETE_SNAPSHOT_RECOVERED
+            } else {
+                InstallEvidencePersistenceStatus.PERSISTED
+            },
+            isUncertain = false
+        )
+    }
+
+    /**
      * Checks whether the device already has Finora data from a previous installation
      * (useful when upgrading from a pre-changelog version like v1.5.0 -> v1.6.0).
      * Must be evaluated before first-run preferences are written.
@@ -122,7 +349,8 @@ object AppUpdateManager {
         context: Context,
         hasPriorInstallEvidence: Boolean,
         currentVersionCode: Int = BuildConfig.VERSION_CODE,
-        currentVersionName: String = BuildConfig.VERSION_NAME
+        currentVersionName: String = BuildConfig.VERSION_NAME,
+        allowFreshBaselineWrite: Boolean = true
     ): ReleaseChangelog? {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val lastSeenCode = prefs.getInt(KEY_LAST_SEEN_VERSION_CODE, -1)
@@ -136,8 +364,9 @@ object AppUpdateManager {
         }
 
         if (!didUpgrade) {
-            if (lastSeenCode == -1) {
-                // Pure fresh install: baseline current version so What's New triggers on the next update
+            if (lastSeenCode == -1 && allowFreshBaselineWrite) {
+                // Pure fresh install: baseline current version so What's New triggers on the next update.
+                // Never establish a fresh baseline while install evidence is uncertain.
                 prefs.edit().putInt(KEY_LAST_SEEN_VERSION_CODE, currentVersionCode).apply()
             }
             return null
